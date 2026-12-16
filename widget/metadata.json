@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "bymayfe" }],
+        "Category": "System Information",
+        "Description": "Acer Nitro power modes: white, orange, red, purple (green on battery)",
+        "EnabledByDefault": true,
+        "Icon": "battery-profile-performance",
+        "Id": "io.github.bymayfe.nitromodes",
+        "Name": "NitroDial",
+        "Version": "0.4.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

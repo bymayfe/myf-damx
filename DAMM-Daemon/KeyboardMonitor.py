@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #!/usr/bin/env python3
 """
-KeyboardMonitor - Built-in Acer Nitro/Predator Hotkey, Turbo Button & Smart Fan Monitor
+KeyboardMonitor - Built-in Acer Nitro/Predator Hotkey & Turbo Button Monitor
 Handles KEY_PROG1 (NitroSense Key, 148/425) and KEY_PROG2 (Gaming Turbo Key, 149/136)
-Includes 🔵 Akıllı Fan Modu (Mavi / Smart Auto Curve) with dynamic temperature scaling.
+Every mode leaves the fans on EC automatic control; the mode only selects the power limits.
 """
 
 import os
@@ -27,6 +27,8 @@ KEY_PRESS = 1
 KEY_NITROSENSE = 148   # KEY_PROG1 (NitroSense 'N' button)
 KEY_NITRO_ALT = 425    # Alternate vendor keycode
 KEY_TURBO = 149        # KEY_PROG2 (Acer Gaming Turbo / Thermal mode button)
+KEY_TOUCHPAD_ON = 531
+KEY_TOUCHPAD_OFF = 532
 
 
 class KeyboardMonitor:
@@ -35,9 +37,6 @@ class KeyboardMonitor:
         self.log = logger or logging.getLogger("KeyboardMonitor")
         self.running = False
         self.monitor_thread = None
-        self.smart_thread = None
-        self.smart_fan_enabled = False
-        self.last_smart_fan_level = -1
         self.lock = threading.Lock()
         self.last_press_time = {}
 
@@ -161,158 +160,60 @@ class KeyboardMonitor:
                     pass
         return False
 
-    def get_max_temp(self):
-        """Read maximum CPU temperature from hwmon sensors."""
-        max_t = 40.0
-        for hwmon in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
-            try:
-                with open(f"{hwmon}/name", "r") as f:
-                    name = f.read().strip()
-                if name in ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz"):
-                    for temp_file in glob.glob(f"{hwmon}/temp*_input"):
-                        with open(temp_file, "r") as tf:
-                            val = float(tf.read().strip()) / 1000.0
-                            if 20 <= val <= 115 and val > max_t:
-                                max_t = val
-            except Exception:
-                continue
-        return max_t
-
-    def smart_fan_loop(self):
-        """Background worker dynamically adjusting fan speeds in Smart (Mavi) Mode."""
-        self.log.info("Smart Fan curve worker loop started.")
-        while self.running:
-            if self.smart_fan_enabled and self.manager:
-                try:
-                    temp = self.get_max_temp()
-
-                    # Akıllı Dinamik Fan Eğrisi (Buz Eğrisi):
-                    if temp < 55.0:
-                        target = 0      # Sessiz / Fısıltı (~1800 RPM)
-                    elif temp < 68.0:
-                        target = 45     # Hafif Yük (~2800 RPM)
-                    elif temp < 78.0:
-                        target = 65     # Orta Yük (~3800 RPM)
-                    elif temp < 85.0:
-                        target = 80     # Yüksek Yük (~4800 RPM)
-                    else:
-                        target = 100    # Acil Tepe Soğutma (5900 RPM)
-
-                    if target != self.last_smart_fan_level:
-                        self.log.info(f"🔵 Akıllı Fan Ayarlaması: Sıcaklık={temp:.1f}°C -> Fan=%{target}")
-                        if hasattr(self.manager, 'set_fan_speed'):
-                            self.manager.set_fan_speed(target, target)
-                        self.last_smart_fan_level = target
-                except Exception as e:
-                    self.log.error(f"Smart fan worker hatası: {e}")
-            time.sleep(2.5)
-
     def cycle_thermal_profile(self):
-        """Cycle thermal profiles & set fan speeds natively with Smart Blue Mode."""
+        """Cycle thermal profiles and hand the fans back to EC automatic control."""
         if not self.manager:
             self.log.error("No DAMXManager attached to KeyboardMonitor")
             return
 
         with self.lock:
-            on_ac = self.is_on_ac()
-            current = "smart" if self.smart_fan_enabled else (self.manager.get_thermal_profile() or "balanced").strip().lower()
+            current = (self.manager.get_thermal_profile() or "balanced").strip().lower()
 
-            if not on_ac:
+            if not self.is_on_ac():
                 # Battery rotation: low-power <-> balanced
-                self.smart_fan_enabled = False
                 if current == "low-power":
-                    next_info = ("balanced", 0, 0, "Dengeli Mod", "battery-charging")
+                    next_info = ("balanced", "Dengeli Mod", "battery-charging")
                 else:
-                    next_info = ("low-power", 0, 0, "ECO Modu (Pil Tasarrufu)", "battery-low")
+                    next_info = ("low-power", "ECO Modu (Pil Tasarrufu)", "battery-low")
             else:
                 # AC rotation:
-                # quiet (⚪ Beyaz) -> balanced (🟡 Turuncu) -> smart (🔵 Mavi AI Akıllı) -> balanced-performance (🔴 Kırmızı) -> performance (🟣 Mor) -> quiet
+                # quiet (⚪ Beyaz) -> balanced (🟡 Turuncu) -> balanced-performance (🔴 Kırmızı) -> performance (🟣 Mor) -> quiet
                 rotations = {
-                    "quiet": ("balanced", 0, 0, "Dengeli Mod (Turuncu)", "system-run"),
-                    "balanced": ("smart", 0, 0, "AI Akıllı Fan Modu (Mavi)", "weather-snow"),
-                    "smart": ("balanced-performance", 75, 75, "Performans Modu (Kırmızı)", "speedometer"),
-                    "balanced-performance": ("performance", 100, 100, "Turbo Modu (Mor)", "dialog-warning"),
-                    "performance": ("quiet", 0, 0, "Sessiz Mod (Beyaz)", "audio-volume-muted"),
+                    "quiet": ("balanced", "Dengeli Mod (Turuncu)", "system-run"),
+                    "balanced": ("balanced-performance", "Performans Modu (Kırmızı)", "speedometer"),
+                    "balanced-performance": ("performance", "Turbo Modu (Mor)", "dialog-warning"),
+                    "performance": ("quiet", "Sessiz Mod (Beyaz)", "audio-volume-muted"),
                 }
-                next_info = rotations.get(current, ("balanced", 0, 0, "Dengeli Mod (Turuncu)", "system-run"))
+                next_info = rotations.get(current, ("balanced", "Dengeli Mod (Turuncu)", "system-run"))
 
-            target_mode, fan_cpu, fan_gpu, title, icon = next_info
+            target_mode, title, icon = next_info
 
-            if target_mode == "smart":
-                self.smart_fan_enabled = True
-                self.last_smart_fan_level = -1
-                self.log.info("🔵 AI Akıllı Fan Modu (Mavi) Aktif Edildi!")
-                self.manager.set_thermal_profile("smart")
-                self.send_desktop_notification(f"Termal Mod: {title}", "Sıcaklığa Duyarlı Otomatik Soğutma (Buz Eğrisi)", icon)
-                threading.Thread(target=self.flash_blue_animation, daemon=True, name="DAMX-BlueFlash").start()
-            else:
-                self.smart_fan_enabled = False
-                self.log.info(f"Cycling Thermal Profile: '{current}' -> '{target_mode}' (Fans: {fan_cpu}%)")
-                self.manager.set_thermal_profile(target_mode)
-                if hasattr(self.manager, 'set_fan_speed'):
-                    self.manager.set_fan_speed(fan_cpu, fan_gpu)
+            self.log.info(f"Cycling Thermal Profile: '{current}' -> '{target_mode}' (Fans: auto)")
+            self.manager.set_thermal_profile(target_mode)
+            # 0,0 = EC automatic curve; also clears any manual speed set from the GUI
+            if hasattr(self.manager, 'set_fan_speed'):
+                self.manager.set_fan_speed(0, 0)
 
-                self.send_desktop_notification(f"Termal Mod: {title}", f"Fanlar: %{fan_cpu if fan_cpu > 0 else 'Otomatik'}", icon)
+            self.send_desktop_notification(f"Termal Mod: {title}", "Fanlar: Otomatik", icon)
 
-    def flash_blue_animation(self):
-        """Flash keyboard with a 2-pulse vibrant neon blue blink, then restore original lighting."""
-        try:
-            time.sleep(0.12)
-            if not self.manager or not getattr(self.manager, 'has_four_zone_kb', False):
-                return
-
-            # Read current states before flashing
-            old_per_zone = self.manager.get_per_zone_mode().strip()
-            old_four_zone = self.manager.get_four_zone_mode().strip()
-
-            # Pulse 1: Neon Cyan Blue ON
-            self.manager.set_per_zone_mode("00E5FF", "00E5FF", "00E5FF", "00E5FF", 100)
-            time.sleep(0.35)
-
-            # Pulse 1: OFF
-            self.manager.set_per_zone_mode("000000", "000000", "000000", "000000", 0)
-            time.sleep(0.15)
-
-            # Pulse 2: Bright Electric Blue ON
-            self.manager.set_per_zone_mode("00FFFF", "00FFFF", "00FFFF", "00FFFF", 100)
-            time.sleep(0.5)
-
-            # Restore original state
-            if old_four_zone and old_four_zone.startswith(("1,", "2,", "3,", "4,", "5,", "6,", "7,")):
-                # Restore dynamic effect
-                parts = old_four_zone.split(",")
-                if len(parts) >= 7:
-                    self.manager.set_four_zone_mode(
-                        int(parts[0]), int(parts[1]), int(parts[2]),
-                        int(parts[3]), int(parts[4]), int(parts[5]), int(parts[6])
-                    )
-            elif old_per_zone and "," in old_per_zone:
-                # Restore per-zone colors
-                parts = old_per_zone.split(",")
-                if len(parts) >= 5:
-                    self.manager.set_per_zone_mode(parts[0], parts[1], parts[2], parts[3], int(parts[4]))
-            else:
-                # Fallback: Default 4-zone Rainbow / Static
-                self.manager.set_per_zone_mode("FF0055", "00FF55", "0055FF", "FF00FF", 100)
-        except Exception as e:
-            self.log.error(f"Error during flash_blue_animation: {e}")
-
-    def toggle_touchpad(self):
-        """Toggle touchpad state."""
+    def show_touchpad_state(self, enabled):
+        """Show the Plasma on-screen message; the firmware has already switched the touchpad."""
         target_user = self.find_target_user()
         if not target_user:
             return
 
+        self.log.info(f"Touchpad {'on' if enabled else 'off'}")
         cmd = [
             'systemd-run',
             f'--machine={target_user}@.host',
-            '--user',
-            '/usr/local/bin/toggle-touchpad.sh'
+            '--user', '--collect',
+            'busctl', '--user', 'call', 'org.kde.plasmashell', '/org/kde/osdService',
+            'org.kde.osdService', 'touchpadEnabledChanged', 'b', str(enabled).lower()
         ]
         try:
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
-            self.log.error(f"Failed to toggle touchpad: {e}")
+            self.log.error(f"Failed to show touchpad state: {e}")
 
     def send_desktop_notification(self, title, message, icon="preferences-system"):
         """Send OSD notification to desktop user."""
@@ -371,29 +272,35 @@ class KeyboardMonitor:
 
         return devices
 
-    def monitor_loop(self):
-        """Main event loop monitoring input devices."""
-        device_paths = self.find_keyboard_devices()
-        if not device_paths:
-            self.log.error("No input devices found for monitoring")
-            return
-
-        file_descriptors = {}
-        for path in device_paths:
+    def open_new_devices(self, file_descriptors):
+        """Open the keyboard devices that are not open yet."""
+        for path in self.find_keyboard_devices():
+            if path in file_descriptors.values():
+                continue
             try:
-                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-                file_descriptors[fd] = path
-            except Exception as e:
+                file_descriptors[os.open(path, os.O_RDONLY | os.O_NONBLOCK)] = path
+                self.log.info(f"Listening on {path}")
+            except OSError as e:
                 self.log.warning(f"Could not open device {path}: {e}")
 
+    def monitor_loop(self):
+        """Main event loop monitoring input devices."""
+        file_descriptors = {}
+        self.open_new_devices(file_descriptors)
         if not file_descriptors:
             self.log.error("Failed to open any input devices")
             return
 
         self.log.info(f"Monitoring {len(file_descriptors)} input devices for NitroSense/Turbo keys...")
+        next_scan = None
 
         try:
             while self.running:
+                # A device went away, e.g. on a driver reload: look for its replacement
+                if next_scan is not None and time.time() >= next_scan:
+                    before = len(file_descriptors)
+                    self.open_new_devices(file_descriptors)
+                    next_scan = None if len(file_descriptors) > before else time.time() + 5
                 rlist, _, _ = select.select(list(file_descriptors.keys()), [], [], 0.5)
                 for fd in rlist:
                     try:
@@ -420,12 +327,15 @@ class KeyboardMonitor:
                                 elif code in (KEY_TURBO, 202, 203):
                                     self.log.info(f"Gaming Turbo Key detected (code {code})!")
                                     self.cycle_thermal_profile()
-                                elif code in (530, 531, 532):
-                                    self.log.info(f"Touchpad Key detected (code {code})!")
-                                    self.toggle_touchpad()
+                                elif code in (KEY_TOUCHPAD_ON, KEY_TOUCHPAD_OFF):
+                                    self.show_touchpad_state(code == KEY_TOUCHPAD_ON)
 
                     except BlockingIOError:
                         continue
+                    except OSError as e:
+                        self.log.warning(f"Lost device {file_descriptors.pop(fd)}: {e}")
+                        os.close(fd)
+                        next_scan = time.time() + 2
                     except Exception as e:
                         self.log.error(f"Error reading from device {file_descriptors.get(fd)}: {e}")
         finally:
@@ -436,7 +346,7 @@ class KeyboardMonitor:
                     pass
 
     def start_monitoring(self):
-        """Start background keyboard monitoring and smart fan worker threads."""
+        """Start background keyboard monitoring thread."""
         if self.running:
             return True
 
@@ -444,17 +354,12 @@ class KeyboardMonitor:
         self.monitor_thread = threading.Thread(target=self.monitor_loop, daemon=True, name="DAMX-KeyboardMonitor")
         self.monitor_thread.start()
 
-        self.smart_thread = threading.Thread(target=self.smart_fan_loop, daemon=True, name="DAMX-SmartFanWorker")
-        self.smart_thread.start()
-
-        self.log.info("KeyboardMonitor and SmartFanWorker threads started successfully.")
+        self.log.info("KeyboardMonitor thread started successfully.")
         return True
 
     def stop_monitoring(self):
-        """Stop background threads."""
+        """Stop the background thread."""
         self.running = False
         if self.monitor_thread and self.monitor_thread.is_alive():
             self.monitor_thread.join(timeout=2.0)
-        if self.smart_thread and self.smart_thread.is_alive():
-            self.smart_thread.join(timeout=2.0)
-        self.log.info("KeyboardMonitor and SmartFanWorker threads stopped.")
+        self.log.info("KeyboardMonitor thread stopped.")

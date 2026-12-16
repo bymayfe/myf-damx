@@ -5,8 +5,8 @@
 <h1 align="center">myf-damx (Div Acer Manager Max) 🎮❄️</h1>
 
 <p align="center">
-  <b>Acer Nitro & Predator Serisi için 5 Modlu Termal Kontrol, AI Akıllı Fan Motoru ve Avalonia GUI Merkezi</b><br>
-  <i>Özellikle Acer Nitro 16 (AN16-42 / Ryzen Zen 4) Donanımı için Gelişmiş Dinamik Soğutma ve Animasyonlarla Zenginleştirilmiştir</i>
+  <b>Acer Nitro & Predator Serisi için Güç Modları, Otomatik Fan, Tuş Desteği ve KDE Widget'ı</b><br>
+  <i>Acer Nitro 16 (AN16-42) üzerinde geliştirilip denenmiştir</i>
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 ## 📌 Proje Hakkında & Orijinal Kaynak
 
-Bu proje, Acer Nitro ve Predator laptoplar için geliştirilen modern Avalonia C# kontrol paneli **[PXDiv / Div-Acer-Manager-Max (DAMX)](https://github.com/PXDiv/Div-Acer-Manager-Max)** projesinden çatallanmış (fork) ve **[@bymayfe](https://github.com/bymayfe)** tarafından yeni termal modlar, yapay zeka destekli akıllı fan kontrolü ve dinamik RGB bildirimleri ile güçlendirilmiştir.
+Bu proje, Acer Nitro ve Predator laptoplar için geliştirilen modern Avalonia C# kontrol paneli **[PXDiv / Div-Acer-Manager-Max (DAMX)](https://github.com/PXDiv/Div-Acer-Manager-Max)** projesinden çatallanmış (fork) ve **[@bymayfe](https://github.com/bymayfe)** tarafından fiziksel mod tuşu, fiş geçişi, klavye tuşları ve KDE widget'ı desteğiyle genişletilmiştir.
 
 ### 🌟 Orijinal Geliştiricilere Atıf & Teşekkür:
 - **DAMX GUI & Daemon Yaratıcısı:** [@PXDiv](https://github.com/PXDiv) ([Div-Acer-Manager-Max Deposu](https://github.com/PXDiv/Div-Acer-Manager-Max))
@@ -34,36 +34,34 @@ Bu proje, Acer Nitro ve Predator laptoplar için geliştirilen modern Avalonia C
 
 | Özellik | Orijinal `DAMX` | `myf-damx` (Bu Gelişmiş Sürüm) |
 | :--- | :--- | :--- |
-| **Termal Profil Modları (AC Şarj)** | 4 Mod (Quiet, Balanced, Performance, Turbo) | 🚀 **5 Modlu Tam Döngü:** (⚪ Sessiz ➔ 🟡 Dengeli ➔ 🔵 **AI Akıllı Fan** ➔ 🔴 Performans ➔ 🟣 Turbo) |
 | **⚡ Canlı UI Senkronizasyonu (Live Sync)** | ❌ Buton basılınca GUI güncellenmez | ✅ **Tam Canlı:** Fiziksel tuşa basıldığı an GUI'deki butonlar ve açıklamalar **anlık olarak canlı değişir** |
 | **🔄 Uygulama Açılışındaki Mod Yenilemesi** | ⚠️ Yanlış/varsayılan profile atlayabilir | ✅ **Düzeltildi:** Uygulama açıldığı an donanımın ve daemon'un gerçek durumu hatasız okunur |
 | **🔁 Event Loop & Kilitlenme Düzeltmesi** | ⚠️ `IsCheckedChanged` ile programmatic loop riski | ✅ **Düzeltildi:** `Click` bazlı tetikleme ile UI kilitlenmeleri tamamen engellendi |
-| **🔵 AI Akıllı Fan Motoru (Buz Eğrisi)** | ❌ Yok (Sadece sabit veya stok eğri) | ✅ `SmartFanWorker` işlemci sıcaklığına göre (`<55°C` %0, `55-68°C` %45, `68-78°C` %65, `>85°C` %100) dinamik ve sessiz soğutur |
-| **Fan Hunting / Titreme Önleme (Hysteresis)** | ❌ Yok | ✅ Eşik geçişlerinde histeresis kontrolü ile fan motorunun gereksiz devir dalgalanmasını önler |
-| **⚡ Mavi Klavye Flaş Animasyonu (Pulse/Blink)** | ❌ Yok | ✅ AI Akıllı moda geçerken 4 bölge **2 kez parlak Neon Mavi yanıp söner**, ardından kullanıcının kendi renk döngüsüne döner |
-| **Fiziksel Mod & Nitro Tuşu Entegrasyonu** | Sadece arayüz veya temel yakalama | ✅ Program kapalıyken bile fiziksel tuşa her basıldığında OSD bildirimleriyle 5 modu sırayla döner |
-| **⌨️ Fn+F11 / Fn+F12 Parlaklık & Nitro Tuşu** | ❌ Yok | ✅ `90-acer-nitro-an16.hwdb` kuralı ile klavye ışık tuşları ve NitroSense tuşu tam çalışır |
-| **🖱️ Wayland / KDE Touchpad Geçişi** | ❌ X11 sınırlı | ✅ Wayland & KDE Plasma 6 D-Bus senkronizasyonlu `toggle-touchpad.sh` |
-| **GUI Güncellemesi (Avalonia C#)** | 4 Buton | ✅ **`AI Smart` (Neon Cyan / Brain İkonu)** butonu XAML & C# katmanına eklendi ve derlendi |
+| **Fiziksel Mod Tuşu** | Sadece arayüz veya temel yakalama | ✅ Program kapalıyken de 4 mod arasında geçer ve bildirim gösterir |
+| **🌡️ Otomatik Fan** | Fan ayarı moddan bağımsız | ✅ Mod tuşu ve NitroDial her geçişte fanları laptopun kendi otomatik eğrisine bırakır |
+| **🔌 Fiş / Pil Geçişi** | Pilde dengeli moda geçer | ✅ Pilde ECO'ya geçer, fiş takılınca `amd-pmf` ve `power-profiles-daemon`'u Acer'ın moduyla eşitler |
+| **🎛️ NitroDial (KDE Plasma 6)** | ❌ Yok | ✅ Tepsiden mod değiştirme, pil bilgisi ve uykuyu engelleme |
+| **⌨️ Fn Tuşları** | ❌ Yok | ✅ `Fn+F8` mikrofon ve ışığı, `Fn+F10` touchpad bildirimi, `Fn+F11/F12` klavye ışığı, NitroSense tuşu |
 | **Kurulum Kolaylığı** | Karışık script menüsü | ✅ İnteraktif, açıklamalı ve modüler `sudo ./install.sh` |
 
 ---
 
-## 🎮 5'li Termal Profil Döngüsü
+## 🎮 Güç Modları
 
-Laptopun üzerindeki fiziksel mod tuşuna basıldığında (veya GUI üzerinden) sırasıyla:
+Fiziksel mod tuşu fişteyken modları şu sırayla değiştirir:
 
 ```mermaid
 graph LR
-    A["⚪ SESSİZ (Beyaz)<br>0 RPM / Fısıltı"] --> B["🟡 DENGELİ (Turuncu)<br>Acer Stok Fabrika Eğrisi"]
-    B --> C["🔵 AI AKILLI FAN (Mavi)<br>Sıcaklığa Duyarlı Buz Eğrisi"]
-    C --> D["🔴 PERFORMANS (Kırmızı)<br>%75 Sabit Fan"]
-    D --> E["🟣 TURBO (Mor)<br>%100 Tam Devir (5900 RPM)"]
-    E --> A
+    A["⚪ SESSİZ<br>quiet"] --> B["🟠 DENGELİ<br>balanced"]
+    B --> C["🔴 PERFORMANS<br>balanced-performance"]
+    C --> D["🟣 TURBO<br>performance"]
+    D --> A
 ```
 
+Modlar yalnızca güç sınırını belirler. Fanlar her modda otomatiktir. İsterseniz arayüzden elle de ayarlayabilirsiniz; mod tuşu ve NitroDial fanları yeniden otomatiğe alır.
+
 ### 🔋 Pildeyken:
-- 🟢 **ECO Modu (`low-power`)** ⮀ 🟡 **Dengeli Mod (`balanced`)**
+- 🟢 **ECO Modu (`low-power`)** ⮀ 🟠 **Dengeli Mod (`balanced`)**
 
 ---
 
@@ -73,6 +71,7 @@ graph LR
 * [.NET 9.0 SDK](https://dotnet.microsoft.com/download) (`dotnet-sdk-9.0` veya `dotnet-runtime-9.0`)
 * `python3`, `python-evdev`, `systemd`, `libnotify`
 * [myf-linuwu](https://github.com/bymayfe/myf-linuwu) çekirdek sürücüsü
+* NitroDial için KDE Plasma 6
 
 ### Tek Komutla Kurulum:
 ```bash
@@ -97,7 +96,10 @@ sudo ./uninstall.sh
 ## 📸 Ekran Görüntüleri
 
 <p align="center">
-  <img src="assets/screenshots/power_performance_ai_smart.png" alt="Power & Performance - AI Smart Blue Mode" width="85%">
+  <img src="assets/screenshots/power_performance.png" alt="Power & Performance" width="85%">
+</p>
+<p align="center">
+  <img src="assets/screenshots/nitrodial.png" alt="NitroDial widget (sample data)" width="45%">
 </p>
 <p align="center">
   <img src="assets/screenshots/dashboard.png" alt="Live Dashboard & Temperature Monitoring" width="85%">

@@ -4,6 +4,25 @@ Bu belge, **[myf-damx](https://github.com/bymayfe/myf-damx)** ile orijinal **[PX
 
 ---
 
+## 🚀 Sürüm 2.6.0-myf
+
+### Eklenenler
+- **NitroDial:** KDE Plasma 6 sistem tepsisi widget'ı. Tekerlekle veya kadranla mod değiştirir; pil, sıcaklık ve fan bilgisini gösterir; uykuyu engelleyebilir.
+- **Fn+F8:** Mikrofonu açıp kapatır. AN16-42'de tuşun ışığı da duruma uyar (yeniden başlatma gerekir).
+
+### Değişenler
+- **Otomatik fan:** Mod tuşu artık sabit fan yüzdesi ayarlamaz, fanları laptopun kendi eğrisine bırakır.
+- **AI Smart modu kaldırıldı:** `SmartFanWorker`, sabit fan kademeleri ve mavi klavye animasyonu da kaldırıldı. Aşağıdaki 2.5.0 notlarında anlatılan bu özellikler artık yok.
+- **Touchpad:** `toggle-touchpad.sh` kaldırıldı. Touchpad'i donanım açıp kapatır, daemon yalnızca KDE bildirimini gösterir. Doğru durum için `myf-linuwu`'nun güncel sürümü gerekir.
+
+### Düzeltmeler
+- Fiş takılınca güç profilinin ECO'da kalması.
+- `balanced-performance` modunda KDE'nin önceki güç profilini göstermeye devam etmesi.
+- `install.sh`'ın `PowerSourceDetection.py` dosyasını kopyalamaması. Bu dosya olmadan servis başlamıyordu.
+- Klavye aygıtı kaybolunca daemon'un günlüğü hatayla doldurması.
+
+---
+
 ## 🚀 Sürüm 2.5.0-myf (Özel Acer Nitro 16 Geliştirme Sürümü)
 
 ### 1. 🌡️ Termal Yönetim & 5 Modlu Döngü
@@ -60,16 +79,3 @@ Bu belge, **[myf-damx](https://github.com/bymayfe/myf-damx)** ile orijinal **[PX
   - `.NET 9` GUI projesini derleyip `/opt/damx/gui/` altına kurar ve `/usr/bin/damx` kısayolunu oluşturur.
 - **[YENİ] Temiz Kaldırıcı (`uninstall.sh`):**
   - Servisleri durdurur, devre dışı bırakır ve `/opt/damx` dosyalarını sistemden tamamen temizler.
-
----
-
-## 📊 Özet Karşılaştırma Matrisi
-
-| Kategori | Orijinal `DAMX` (PXDiv) | `myf-damx` (bymayfe) |
-| :--- | :--- | :--- |
-| **Termal Profil Sayısı** | 4 Mod | **5 Mod (AI Akıllı Fan Dahil)** |
-| **Dinamik Fan Eğrisi** | ❌ Yok | **✅ Otomatik Sıcaklık Kontrollü (Buz Eğrisi)** |
-| **Mavi Flaş Animasyonu** | ❌ Yok | **✅ 2'li Neon Mavi Pulse + Eski Renklere Dönüş** |
-| **Fn+F11/F12 Klavye Işık Tuşları** | ❌ Yok | **✅ HWDB ile Tam Entegre** |
-| **Touchpad Toggle D-Bus Sync** | ❌ Temel X11 | **✅ Wayland + KDE Plasma 6 Destekli** |
-| **Kurulum Deneyimi** | Manuel / Çoklu Menü | **✅ Tek Tıkla `sudo ./install.sh`** |

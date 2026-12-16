@@ -76,17 +76,16 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# 1. Daemon & Smart Fan
+# 1. Daemon
 # ------------------------------------------------------------------------------
-echo "📌 [Component 1/4] Background Daemon & AI Smart Fan Engine"
+echo "📌 [Component 1/4] Background Daemon"
 echo "   ℹ️  What this does:"
-echo "       • Enables the full 5-Mode thermal cycle (Quiet ➔ Balanced ➔ AI Smart ➔ Perf ➔ Turbo)."
-echo "       • FIXES the fan-fighting / hunting bug using intelligent temperature hysteresis."
-echo "       • Runs the dynamic 'Ice Curve' (<55°C whisper silent, 55-68°C 45%, 68-78°C 65%, >85°C 100%)."
-echo "       • Triggers a 2-pulse Electric Blue keyboard flash and restores your custom RGB colors."
+echo "       • Cycles the modes with the physical key (Quiet ➔ Balanced ➔ Performance ➔ Turbo)."
+echo "       • Leaves the fans on the laptop's own automatic curve in every mode."
+echo "       • Switches to ECO on battery and restores all power drivers when you plug in."
 echo ""
 INSTALL_DAEMON=true
-if ! ask_user "👉 Install DAMX Background Daemon & AI Smart Fan Engine?" "Y"; then
+if ! ask_user "👉 Install DAMX Background Daemon?" "Y"; then
   INSTALL_DAEMON=false
 fi
 echo ""
@@ -97,7 +96,6 @@ echo ""
 echo "📌 [Component 2/4] DivAcerManagerMax GUI (.NET 9 Avalonia)"
 echo "   ℹ️  What this does:"
 echo "       • Modern desktop GUI with real-time temperature, fan RPM, and sensor monitoring."
-echo "       • Adds the new 'AI Smart' button (Neon Cyan / Brain icon) to the UI."
 echo "       • FIXES UI desync: Physical button presses update the GUI radio buttons LIVE in real-time."
 echo "       • Creates the '/usr/bin/damx' system command shortcut."
 echo ""
@@ -112,28 +110,28 @@ echo ""
 # ------------------------------------------------------------------------------
 echo "📌 [Component 3/4] Hardware Keyboard Keymaps (udev hwdb)"
 echo "   ℹ️  What this does:"
-echo "       • FIXES non-working Fn+F11 (keyboard brightness down) and Fn+F12 (brightness up)."
+echo "       • Maps Fn+F8 to microphone mute and Fn+F11 / Fn+F12 to keyboard brightness."
+echo "       • Turns on the microphone LED on the Nitro AN16-42 (after a reboot)."
 echo "       • Maps the dedicated NitroSense key (scancode 0xf5) to prog1 for instant DAMX launching."
 echo "       • Applies udev rules for Acer Nitro 16 (AN16-42 & compatible models)."
 echo ""
 INSTALL_HWDB=true
-if ! ask_user "👉 Install Acer Nitro 16 Hardware Keymaps (Fn+F11/F12 & Nitro key)?" "Y"; then
+if ! ask_user "👉 Install Acer Nitro 16 Hardware Keymaps (Fn+F8/F11/F12 & Nitro key)?" "Y"; then
   INSTALL_HWDB=false
 fi
 echo ""
 
 # ------------------------------------------------------------------------------
-# 4. Wayland/KDE Touchpad Integration
+# 4. NitroDial Widget
 # ------------------------------------------------------------------------------
-echo "📌 [Component 4/4] Wayland & KDE Plasma 6 Touchpad Integration"
+echo "📌 [Component 4/4] NitroDial - KDE Plasma 6 Tray Widget"
 echo "   ℹ️  What this does:"
-echo "       • FIXES touchpad toggle failures under Wayland and KDE Plasma 6."
-echo "       • Simultaneously syncs kcminputrc and KWin D-Bus for instant, persistent disable/enable."
-echo "       • Displays an on-screen desktop OSD notification indicating Touchpad Active / Disabled."
+echo "       • Switches power modes from the system tray by scrolling or with a slider."
+echo "       • Shows battery, temperature and fan details and can block sleep."
 echo ""
-INSTALL_TOUCHPAD=true
-if ! ask_user "👉 Install Wayland & KDE Plasma 6 Touchpad toggle integration?" "Y"; then
-  INSTALL_TOUCHPAD=false
+INSTALL_WIDGET=true
+if ! ask_user "👉 Install the NitroDial widget (KDE Plasma 6 only)?" "Y"; then
+  INSTALL_WIDGET=false
 fi
 echo ""
 
@@ -149,6 +147,7 @@ if [ "$INSTALL_DAEMON" = true ]; then
   echo "📦 [1/4] Installing DAMX Daemon & Keyboard Monitor..."
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/DAMX-Daemon.py" "${OPT_DIR}/daemon/"
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/KeyboardMonitor.py" "${OPT_DIR}/daemon/"
+  cp -fv "${SCRIPT_DIR}/DAMM-Daemon/PowerSourceDetection.py" "${OPT_DIR}/daemon/"
   chmod +x "${OPT_DIR}/daemon/DAMX-Daemon.py"
   chmod +x "${OPT_DIR}/daemon/KeyboardMonitor.py"
 
@@ -192,17 +191,32 @@ if [ "$INSTALL_HWDB" = true ]; then
     cp -fv "${SCRIPT_DIR}/configs/90-acer-nitro-an16.hwdb" /etc/udev/hwdb.d/
     systemd-hwdb update || true
     udevadm trigger /dev/input/event* 2>/dev/null || true
-    echo "✓ HWDB keymap active: Fn+F11/F12 brightness and NitroSense key working."
+    echo "✓ HWDB keymap installed. Log out and back in to use Fn+F8."
+  fi
+  # The LED setting is only known to work on this model
+  if [ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" = "Nitro AN16-42" ]; then
+    install -m 644 "${SCRIPT_DIR}/configs/acer-nitro-micmute-led.conf" /etc/modprobe.d/
+    echo "✓ Microphone LED setting installed. It takes effect after a reboot."
   fi
 fi
 
-# 4. Touchpad Toggle Script
-if [ "$INSTALL_TOUCHPAD" = true ]; then
-  echo "🖱️ [4/4] Installing Touchpad toggle script..."
-  if [ -f "${SCRIPT_DIR}/scripts/toggle-touchpad.sh" ]; then
-    cp -fv "${SCRIPT_DIR}/scripts/toggle-touchpad.sh" /usr/local/bin/toggle-touchpad.sh
-    chmod +x /usr/local/bin/toggle-touchpad.sh
-    echo "✓ Touchpad toggle script installed to /usr/local/bin/toggle-touchpad.sh."
+# 4. NitroDial widget, installed for the desktop user rather than root
+if [ "$INSTALL_WIDGET" = true ]; then
+  echo "🎛️ [4/4] Installing the NitroDial widget..."
+  if [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ] || ! command -v kpackagetool6 >/dev/null; then
+    echo "ℹ️  Skipped: needs KDE Plasma 6 and 'sudo ./install.sh' run from your own account."
+  else
+    # Copy first: the user may not be able to read the folder this script runs from
+    WIDGET_TMP="$(mktemp -d)"
+    cp -r "${SCRIPT_DIR}/widget" "$WIDGET_TMP/widget"
+    chown -R "$SUDO_USER" "$WIDGET_TMP"
+    if sudo -H -u "$SUDO_USER" kpackagetool6 -t Plasma/Applet -u "$WIDGET_TMP/widget" 2>/dev/null ||
+       sudo -H -u "$SUDO_USER" kpackagetool6 -t Plasma/Applet -i "$WIDGET_TMP/widget"; then
+      echo "✓ NitroDial installed. Log out and back in to see it in the system tray."
+    else
+      echo "⚠️ Could not install the NitroDial widget."
+    fi
+    rm -rf "$WIDGET_TMP"
   fi
 fi
 

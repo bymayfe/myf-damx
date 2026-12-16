@@ -84,7 +84,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private PowerSourceDetection _powerDetection;
     private ToggleSwitch _powerToggleSwitch;
     private RadioButton _quietProfileButton;
-    private RadioButton _smartProfileButton;
     private RadioButton _rightToLeftRadioButton;
     private Button _setManualSpeedButton;
     public DAMXSettings _settings;
@@ -142,7 +141,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _lowPowerProfileButton = nameScope.Find<RadioButton>("LowPowerProfileButton");
         _quietProfileButton = nameScope.Find<RadioButton>("QuietProfileButton");
         _balancedProfileButton = nameScope.Find<RadioButton>("BalancedProfileButton");
-        _smartProfileButton = nameScope.Find<RadioButton>("SmartProfileButton");
         _performanceProfileButton = nameScope.Find<RadioButton>("PerformanceProfileButton");
         _turboProfileButton = nameScope.Find<RadioButton>("TurboProfileButton");
         _powerToggleSwitch = nameScope.Find<ToggleSwitch>("PluggedInToggleSwitch");
@@ -210,7 +208,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_lowPowerProfileButton != null) _lowPowerProfileButton.Click += ProfileButton_Click;
         if (_quietProfileButton != null) _quietProfileButton.Click += ProfileButton_Click;
         if (_balancedProfileButton != null) _balancedProfileButton.Click += ProfileButton_Click;
-        if (_smartProfileButton != null) _smartProfileButton.Click += ProfileButton_Click;
         if (_performanceProfileButton != null) _performanceProfileButton.Click += ProfileButton_Click;
         if (_turboProfileButton != null) _turboProfileButton.Click += ProfileButton_Click;
 
@@ -387,10 +384,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     "balanced",
                     (_balancedProfileButton, "Optimal mix of performance and noise for everyday tasks.", true, true)
-                },
-                {
-                    "smart",
-                    (_smartProfileButton, "AI Akıllı Fan Modu: Sıcaklığa duyarlı dinamik soğutma (Buz Eğrisi).", false, true)
                 },
                 {
                     "balanced-performance",
@@ -724,7 +717,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             "LowPowerProfileButton" => "low-power",
             "QuietProfileButton" => "quiet",
             "BalancedProfileButton" => "balanced",
-            "SmartProfileButton" => "smart",
             "PerformanceProfileButton" => "balanced-performance",
             "TurboProfileButton" => "performance",
             _ => "balanced"
@@ -756,7 +748,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     "low-power" => "Prioritizes energy efficiency, reduces performance to extend battery life.",
                     "balanced" => "Optimal mix of performance and noise for everyday tasks.",
-                    "smart" => "AI Akıllı Fan Modu: Sıcaklığa duyarlı dinamik soğutma (Buz Eğrisi).",
                     "balanced-performance" => "Maximizes speed for demanding workloads, higher fan noise.",
                     "performance" => "Unleashes peak power for extreme tasks, loudest fans.",
                     _ => _thermalProfileInfoText.Text

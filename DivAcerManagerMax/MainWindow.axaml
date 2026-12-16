@@ -112,15 +112,6 @@
                                                 </StackPanel>
                                             </RadioButton>
 
-                                            <RadioButton x:Name="SmartProfileButton" GroupName="ProfileGroup"
-                                                         Margin="0 0 15 0"
-                                                         IsVisible="{Binding ElementName=PluggedInToggleSwitch, Path=IsChecked}">
-                                                <StackPanel>
-                                                    <material:MaterialIcon Kind="Brain" Width="48" Height="48" Foreground="#00D4FF" />
-                                                    <TextBlock Text="AI Smart" HorizontalAlignment="Center" Foreground="#00D4FF" />
-                                                </StackPanel>
-                                            </RadioButton>
-
                                             <RadioButton x:Name="PerformanceProfileButton" GroupName="ProfileGroup"
                                                          Margin="0 0 15 0"
                                                          IsVisible="{Binding ElementName=PluggedInToggleSwitch, Path=IsChecked}">

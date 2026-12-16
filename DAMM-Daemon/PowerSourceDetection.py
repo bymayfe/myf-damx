@@ -46,6 +46,11 @@ class PowerSourceDetector:
             self.current_source = is_plugged_in
             self._handle_power_change(is_plugged_in)
 
+        try:
+            self.manager.sync_thermal_profile()
+        except Exception as e:
+            log.error(f"Could not sync thermal profile: {e}")
+
         # Schedule next check
         self.timer = Timer(self.check_interval, self.check_power_source)
         self.timer.daemon = True

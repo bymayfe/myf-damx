@@ -689,26 +689,40 @@ class DAMXManager:
 
     def get_thermal_profile(self) -> str:
         """Get current thermal profile"""
-        if hasattr(self, 'keyboard_monitor') and self.keyboard_monitor and getattr(self.keyboard_monitor, 'smart_fan_enabled', False):
-            return "smart"
         if "thermal_profile" not in self.available_features:
             return ""
-        return self._read_file("/sys/firmware/acpi/platform_profile")
+        profile = self._read_file("/sys/firmware/acpi/platform_profile")
+        if profile and profile.strip() == "custom":
+            return self._get_acer_profile() or profile
+        return profile
+
+    def _get_acer_profile(self) -> str:
+        """Read the profile of the Acer driver alone.
+
+        The kernel reports 'custom' when the platform drivers (acer-wmi, amd-pmf) disagree.
+        """
+        for name_path in glob.glob("/sys/class/platform-profile/*/name"):
+            if (self._read_file(name_path) or "").strip() == "acer-wmi":
+                return (self._read_file(os.path.join(os.path.dirname(name_path), "profile")) or "").strip()
+        return ""
+
+    def sync_thermal_profile(self):
+        """Bring all platform drivers back to the Acer profile when they disagree.
+
+        On plugging in, the Acer driver restores its AC profile by itself, but amd-pmf
+        and power-profiles-daemon stay on the battery profile.
+        """
+        if "thermal_profile" not in self.available_features:
+            return
+        if (self._read_file("/sys/firmware/acpi/platform_profile") or "").strip() != "custom":
+            return
+        profile = self._get_acer_profile()
+        if profile in self.get_thermal_profile_choices():
+            log.info(f"Platform drivers disagree, setting all of them to '{profile}'")
+            self.set_thermal_profile(profile)
 
     def set_thermal_profile(self, profile: str) -> bool:
         """Set thermal profile"""
-        if profile == "smart":
-            if hasattr(self, 'keyboard_monitor') and self.keyboard_monitor:
-                self.keyboard_monitor.smart_fan_enabled = True
-                self.keyboard_monitor.last_smart_fan_level = -1
-            curr = self._read_file("/sys/firmware/acpi/platform_profile").strip()
-            if curr != "balanced":
-                return self._write_file("/sys/firmware/acpi/platform_profile", "balanced")
-            return True
-
-        if hasattr(self, 'keyboard_monitor') and self.keyboard_monitor:
-            self.keyboard_monitor.smart_fan_enabled = False
-
         if "thermal_profile" not in self.available_features:
             return False
 
@@ -717,7 +731,31 @@ class DAMXManager:
             log.error(f"Invalid thermal profile: {profile}. Available profiles: {available_profiles}")
             return False
 
+        if profile == "balanced-performance":
+            self._reset_power_profiles_daemon()
+
         return self._write_file("/sys/firmware/acpi/platform_profile", profile)
+
+    def _reset_power_profiles_daemon(self):
+        """Put power-profiles-daemon on 'balanced' before entering balanced-performance.
+
+        It does not know balanced-performance and ignores the change, so coming from
+        'performance' the desktop and the CPU energy preference would stay on performance.
+        Must run before the platform_profile write, because it writes 'balanced' there itself.
+        """
+        target = ["org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles",
+                  "org.freedesktop.UPower.PowerProfiles", "ActiveProfile"]
+        try:
+            current = subprocess.run(["busctl", "get-property", *target],
+                                     capture_output=True, text=True, timeout=3)
+            if current.returncode != 0 or '"balanced"' in current.stdout:
+                return
+            result = subprocess.run(["busctl", "set-property", *target, "s", "balanced"],
+                                    capture_output=True, text=True, timeout=3)
+            if result.returncode != 0:
+                log.warning(f"Could not reset power-profiles-daemon: {result.stderr.strip()}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log.warning(f"Could not reset power-profiles-daemon: {e}")
 
     def get_thermal_profile_choices(self) -> List[str]:
         """Get available thermal profiles"""
@@ -725,10 +763,7 @@ class DAMXManager:
             return []
 
         choices = self._read_file("/sys/firmware/acpi/platform_profile_choices")
-        res = choices.split() if choices else []
-        if "balanced" in res and "smart" not in res:
-            res.append("smart")
-        return res
+        return choices.split() if choices else []
 
     def get_backlight_timeout(self) -> str:
         """Get backlight timeout status"""
