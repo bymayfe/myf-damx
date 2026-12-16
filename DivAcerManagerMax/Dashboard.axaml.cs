@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,10 +10,11 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiveChartsCore;
+using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Avalonia;
 using LiveChartsCore.SkiaSharpView.Painting;
 using SkiaSharp;
 
@@ -23,7 +23,6 @@ namespace DivAcerManagerMax;
 public partial class Dashboard : UserControl, INotifyPropertyChanged
 {
     private const int REFRESH_INTERVAL_MS = 2000; // 2 seconds
-    private const int MAX_HISTORY_POINTS = 60; // 2 minutes of history
 
     // Timer to refresh dynamic system metrics
     private readonly DispatcherTimer _refreshTimer;
@@ -40,14 +39,12 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     private int _cpuFanSpeedRpm;
     private string _cpuName;
     private double _cpuTemp;
-    private ObservableCollection<double> _cpuTempHistory;
     private double _cpuUsage;
 
     public bool _fanPathsSearched;
     private int _gpuFanSpeedRpm;
     private string _gpuName;
     private double _gpuTemp;
-    private ObservableCollection<double> _gpuTempHistory;
     private GpuType _gpuType = GpuType.Unknown;
     private double _gpuUsage;
     private bool _hasBattery;
@@ -55,8 +52,9 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     private string _osVersion;
     private string _ramTotal;
     private double _ramUsage;
-    private CartesianChart _temperatureChart;
-    private ObservableCollection<ISeries> _tempSeries;
+    private LineSeries<DateTimePoint> _cpuTempSeries;
+    private LineSeries<DateTimePoint> _gpuTempSeries;
+    private Axis _timeAxis;
 
     public Dashboard()
     {
@@ -244,15 +242,6 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
                 BatteryTimeRemainingString = metricsData.BatteryTimeRemaining;
                 CpuFanSpeedRPM = metricsData.CpuFanSpeedRPM;
                 GpuFanSpeedRPM = metricsData.GpuFanSpeedRPM;
-
-                // Update temperature history charts
-                if (_cpuTempHistory.Count >= MAX_HISTORY_POINTS)
-                    _cpuTempHistory.RemoveAt(0);
-                _cpuTempHistory.Add(metricsData.CpuTemp);
-
-                if (_gpuTempHistory.Count >= MAX_HISTORY_POINTS)
-                    _gpuTempHistory.RemoveAt(0);
-                _gpuTempHistory.Add(metricsData.GpuTemp);
             });
         }
         catch (Exception ex)
@@ -609,58 +598,114 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
         }
     }
 
+    /// <summary>Seconds of history to show, 0 for everything since the computer started</summary>
+    public int HistorySeconds { get; private set; }
+
+    public event EventHandler? HistoryRangeChanged;
+
+    private void HistoryRange_OnClick(object? sender, RoutedEventArgs e)
+    {
+        HistorySeconds = sender == LastQuarterButton ? 15 * 60 : sender == LastHourButton ? 60 * 60 : 0;
+        HistoryRangeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Stop reading the sensors; the window is closing</summary>
+    public void Stop()
+    {
+        _refreshTimer.Stop();
+    }
+
+    public void ShowHistory(TemperatureHistory history)
+    {
+        var boot = DateTime.Now.AddSeconds(-history.Now);
+        var cpu = new List<DateTimePoint>();
+        var gpu = new List<DateTimePoint>();
+        double? previous = null;
+        foreach (var sample in history.Samples)
+        {
+            if (sample is not [{ } seconds, _, _]) continue;
+            // Leave a gap where the laptop was asleep
+            if (seconds - previous > Math.Max(30, history.Interval * 2.5))
+            {
+                cpu.Add(new DateTimePoint(boot.AddSeconds(seconds - 1), null));
+                gpu.Add(new DateTimePoint(boot.AddSeconds(seconds - 1), null));
+            }
+
+            cpu.Add(new DateTimePoint(boot.AddSeconds(seconds), sample[1]));
+            gpu.Add(new DateTimePoint(boot.AddSeconds(seconds), sample[2]));
+            previous = seconds;
+        }
+
+        _cpuTempSeries.Values = cpu;
+        _gpuTempSeries.Values = gpu;
+
+        var now = DateTime.Now;
+        var start = HistorySeconds == 0 ? boot : now.AddSeconds(-Math.Min(HistorySeconds, history.Now));
+        _timeAxis.MinLimit = start.Ticks;
+        _timeAxis.MaxLimit = now.Ticks;
+        _timeAxis.CustomSeparators = RoundTimes(start, now).Select(time => (double)time.Ticks);
+        _timeAxis.Labeler = value =>
+            value < 0 || value > DateTime.MaxValue.Ticks
+                ? ""
+                : new DateTime((long)value).ToString(now - start > TimeSpan.FromDays(1) ? "ddd HH:mm" : "HH:mm",
+                    CultureInfo.InvariantCulture);
+        HistoryTitle.Text = HistorySeconds == 0
+            ? boot.Date == now.Date
+                ? $"Temperature since {boot:HH:mm}"
+                : $"Temperature since {boot.ToString("d MMMM HH:mm", CultureInfo.InvariantCulture)}"
+            : "Temperature";
+    }
+
+    /// <summary>At most eight round clock times between two moments</summary>
+    private static IEnumerable<DateTime> RoundTimes(DateTime start, DateTime end)
+    {
+        int[] steps = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+        var minutes = (end - start).TotalMinutes;
+        var step = steps.FirstOrDefault(s => minutes / s <= 8, 2880);
+        for (var time = start.Date; time <= end; time = time.AddMinutes(step))
+            if (time >= start)
+                yield return time;
+    }
+
+    private static LineSeries<DateTimePoint> TemperatureSeries(string name, string color)
+    {
+        return new LineSeries<DateTimePoint>
+        {
+            Name = name,
+            Stroke = new SolidColorPaint(SKColor.Parse(color)) { StrokeThickness = 2 },
+            Fill = null,
+            GeometrySize = 0,
+            LineSmoothness = 0,
+            XToolTipLabelFormatter = point => point.Model?.DateTime.ToString("HH:mm") ?? "",
+            YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:0}°C"
+        };
+    }
+
     private void InitializeTemperatureGraph()
     {
-        // Initialize collections
-        _cpuTempHistory = new ObservableCollection<double>();
-        _gpuTempHistory = new ObservableCollection<double>();
-
-        // Initialize series
-        _tempSeries = new ObservableCollection<ISeries>
+        _cpuTempSeries = TemperatureSeries("Processor", "#5AA9E6");
+        _gpuTempSeries = TemperatureSeries("Graphics", "#8FCB6B");
+        _timeAxis = new Axis
         {
-            new LineSeries<double>
-            {
-                Values = _cpuTempHistory,
-                Name = "Processor",
-                Stroke = new SolidColorPaint(SKColor.Parse("#5AA9E6")) { StrokeThickness = 2 },
-                Fill = null,
-                GeometrySize = 0,
-                LineSmoothness = 0,
-                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:0}°C"
-            },
-            new LineSeries<double>
-            {
-                Values = _gpuTempHistory,
-                Name = "Graphics",
-                Stroke = new SolidColorPaint(SKColor.Parse("#8FCB6B")) { StrokeThickness = 2 },
-                Fill = null,
-                GeometrySize = 0,
-                LineSmoothness = 0,
-                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:0}°C"
-            }
+            LabelsPaint = new SolidColorPaint(SKColor.Parse("#A3A3AC")),
+            TextSize = 12,
+            UnitWidth = TimeSpan.FromSeconds(1).Ticks
         };
 
-        // Initialize and configure the chart
-        _temperatureChart = this.FindControl<CartesianChart>("TemperatureChart");
-        if (_temperatureChart != null)
+        TemperatureChart.AnimationsSpeed = TimeSpan.Zero;
+        TemperatureChart.Series = new ISeries[] { _cpuTempSeries, _gpuTempSeries };
+        TemperatureChart.XAxes = new[] { _timeAxis };
+        TemperatureChart.YAxes = new[]
         {
-            _temperatureChart.Series = _tempSeries;
-            _temperatureChart.XAxes = new List<Axis>
+            new Axis
             {
-                new() { IsVisible = false, MinLimit = 0, MaxLimit = MAX_HISTORY_POINTS - 1 }
-            };
-            _temperatureChart.YAxes = new List<Axis>
-            {
-                new()
-                {
-                    LabelsPaint = new SolidColorPaint(SKColor.Parse("#A3A3AC")),
-                    SeparatorsPaint = new SolidColorPaint(SKColor.Parse("#2C2C31")),
-                    TextSize = 12,
-                    MinStep = 5,
-                    Labeler = value => $"{value:0}°"
-                }
-            };
-        }
+                LabelsPaint = new SolidColorPaint(SKColor.Parse("#A3A3AC")),
+                SeparatorsPaint = new SolidColorPaint(SKColor.Parse("#2C2C31")),
+                TextSize = 12,
+                MinStep = 5,
+                Labeler = value => $"{value:0}°"
+            }
+        };
     }
 
     private double GetCpuUsage()
@@ -821,6 +866,11 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     {
         try
         {
+            // nvidia-smi would wake a sleeping card and drain the battery
+            if (_systemInfoPaths.TryGetValue("nvidia_status", out var statusFile) &&
+                File.ReadAllText(statusFile).Trim() == "suspended")
+                return (ReadAcerGpuTemperature(), 0);
+
             var values = RunCommand("nvidia-smi",
                 "--query-gpu=temperature.gpu,utilization.gpu --format=csv,noheader,nounits").Split(',');
             if (values.Length < 2) return (0, 0);
@@ -832,6 +882,14 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
         {
             return (0, 0);
         }
+    }
+
+    private double ReadAcerGpuTemperature()
+    {
+        return _systemInfoPaths.TryGetValue("acer_gpu_temp", out var file) &&
+               int.TryParse(File.ReadAllText(file).Trim(), out var value)
+            ? value / 1000.0
+            : 0;
     }
 
     private (double temperature, double usage) GetAmdGpuMetrics()
@@ -914,6 +972,16 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     {
         try
         {
+            foreach (var device in Directory.GetDirectories("/sys/bus/pci/devices"))
+                if (File.ReadAllText(Path.Combine(device, "vendor")).Trim() == "0x10de" &&
+                    File.ReadAllText(Path.Combine(device, "class")).StartsWith("0x03"))
+                    _systemInfoPaths["nvidia_status"] = Path.Combine(device, "power", "runtime_status");
+
+            foreach (var dir in Directory.GetDirectories("/sys/class/hwmon"))
+                if (File.Exists(Path.Combine(dir, "temp2_input")) &&
+                    File.ReadAllText(Path.Combine(dir, "name")).Trim() == "acer")
+                    _systemInfoPaths["acer_gpu_temp"] = Path.Combine(dir, "temp2_input");
+
             // The numbers of the hwmon folders change between boots, so go by the driver name first
             foreach (var dir in Directory.GetDirectories("/sys/class/hwmon"))
             {

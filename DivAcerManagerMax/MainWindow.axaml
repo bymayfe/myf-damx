@@ -6,7 +6,7 @@
         Title="DAMX"
         Icon="iconTransparent.png"
         WindowStartupLocation="CenterScreen"
-        Width="1100" Height="740"
+        Width="1100" Height="780"
         MinWidth="860" MinHeight="520">
 
     <Grid RowDefinitions="Auto,Auto,*">
@@ -98,19 +98,19 @@
                     <StackPanel Margin="24 0 24 24" MaxWidth="860" HorizontalAlignment="Stretch">
                         <TextBlock Text="Fans" Classes="page" />
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0 0 0 20">
-                            <Border Classes="panel">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Processor fan" Classes="hint" />
-                                    <TextBlock Classes="reading"
+                            <Border Classes="panel" Padding="20 12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Processor fan" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Classes="reading" FontSize="26"
                                                Text="{Binding #DashboardView.CpuFanSpeedRPM, StringFormat='{}{0} RPM'}" />
-                                </StackPanel>
+                                </Grid>
                             </Border>
-                            <Border Classes="panel" Grid.Column="1">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Graphics fan" Classes="hint" />
-                                    <TextBlock Classes="reading"
+                            <Border Classes="panel" Grid.Column="1" Padding="20 12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Graphics fan" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Classes="reading" FontSize="26"
                                                Text="{Binding #DashboardView.GpuFanSpeedRPM, StringFormat='{}{0} RPM'}" />
-                                </StackPanel>
+                                </Grid>
                             </Border>
                         </Grid>
 
@@ -119,20 +119,67 @@
                                 <UniformGrid Rows="1" ColumnSpacing="8">
                                     <RadioButton x:Name="AutoFanSpeedRadioButton" GroupName="FanModeGroup"
                                                  Classes="segment" IsChecked="True" Content="Automatic" />
+                                    <RadioButton x:Name="CurveFanSpeedRadioButton" GroupName="FanModeGroup"
+                                                 Classes="segment" Content="Custom curve"
+                                                 Click="CurveFanSpeedRadioButton_OnClick" />
                                     <RadioButton x:Name="ManualFanSpeedRadioButton" GroupName="FanModeGroup"
-                                                 Classes="segment" Content="Manual" />
+                                                 Classes="segment" Content="Fixed speed" />
                                     <RadioButton x:Name="MaxFanSpeedRadioButton" GroupName="FanModeGroup"
                                                  Classes="segment" Content="Maximum"
                                                  Click="MaxFanSpeedRadioButton_OnClick" />
                                 </UniformGrid>
 
                                 <TextBlock Classes="hint" IsVisible="{Binding #AutoFanSpeedRadioButton.IsChecked}"
-                                           Text="The laptop sets the speed from its own temperature curve. Changing the power mode always returns here." />
+                                           Text="The laptop sets the speed from its own temperature curve." />
                                 <TextBlock Classes="hint" IsVisible="{Binding #QuietProfileButton.IsChecked}"
-                                           Text="Manual and maximum speed are not available in Quiet mode." />
+                                           Text="The fans are always automatic in Quiet mode." />
+                                <TextBlock Classes="hint" IsVisible="{Binding #MaxFanSpeedRadioButton.IsChecked}"
+                                           Text="Both fans run at full speed until you change the power mode." />
+
+                                <Border Classes="panel" IsVisible="{Binding #CurveFanSpeedRadioButton.IsChecked}">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock x:Name="CurveTitle" Classes="group" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="Start from" Classes="hint" VerticalAlignment="Center" />
+                                                <Button Classes="action" Content="Silent" Tag="silent"
+                                                        Click="CurvePreset_OnClick" />
+                                                <Button Classes="action" Content="Balanced" Tag="balanced"
+                                                        Click="CurvePreset_OnClick" />
+                                                <Button Classes="action" Content="Cool" Tag="cool"
+                                                        Click="CurvePreset_OnClick" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <views:FanCurveEditor x:Name="CurveEditor" Height="250"
+                                                              LineBrush="{StaticResource CpuBrush}"
+                                                              TextBrush="{StaticResource TextBrush}"
+                                                              MutedBrush="{StaticResource MutedBrush}"
+                                                              GridBrush="{StaticResource LineBrush}"
+                                                              BubbleBrush="{StaticResource PanelBrush}"
+                                                              AutomationProperties.Name="Fan curve" />
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12" MinHeight="34">
+                                            <TextBlock Text="Same curve for both fans" VerticalAlignment="Center" />
+                                            <ToggleSwitch x:Name="SameCurveSwitch" Grid.Column="1" IsChecked="True"
+                                                          Click="SameCurveSwitch_OnClick"
+                                                          AutomationProperties.Name="Same curve for both fans" />
+                                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4"
+                                                        IsVisible="{Binding !#SameCurveSwitch.IsChecked}">
+                                                <RadioButton x:Name="CpuCurveButton" GroupName="CurveFan"
+                                                             Classes="segment small direction" IsChecked="True"
+                                                             Content="Processor fan" Click="CurveFan_OnClick" />
+                                                <RadioButton x:Name="GpuCurveButton" GroupName="CurveFan"
+                                                             Classes="segment small direction" Content="Graphics fan"
+                                                             Click="CurveFan_OnClick" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock x:Name="CurveHint" Classes="hint" />
+                                    </StackPanel>
+                                </Border>
 
                                 <StackPanel Spacing="12"
                                             IsVisible="{Binding #ManualFanSpeedRadioButton.IsChecked}">
+                                    <TextBlock Classes="hint"
+                                               Text="The fans keep this speed at every temperature until you change the power mode." />
                                     <Grid ColumnDefinitions="120,*,56" RowDefinitions="Auto,Auto" RowSpacing="4">
                                         <TextBlock Text="Processor fan" VerticalAlignment="Center" />
                                         <Slider x:Name="CpuFanSlider" Grid.Column="1" Value="50"
@@ -342,6 +389,16 @@
                 <ScrollViewer>
                     <StackPanel Margin="24 0 24 24" MaxWidth="860" HorizontalAlignment="Stretch">
                         <TextBlock Text="System" Classes="page" />
+                        <Border Classes="row">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Start with the computer" />
+                                    <TextBlock Text="Opens in the system tray when you sign in. Closing the window then leaves the app there." Classes="hint" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="AutostartSwitch" Grid.Column="1" Click="AutostartSwitch_OnClick"
+                                              AutomationProperties.Name="Start with the computer" />
+                            </Grid>
+                        </Border>
                         <Border Classes="row" x:Name="LcdOverrideControls">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
                                 <StackPanel Spacing="2">

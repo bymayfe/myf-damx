@@ -178,19 +178,12 @@ public class DAMXClient : IDisposable
 
                 await _socket.SendAsync(requestBytes, SocketFlags.None);
 
-                var buffer = new byte[4096];
-                var received = await _socket.ReceiveAsync(buffer, SocketFlags.None);
+                var response = await ReceiveResponseAsync();
+                if (response != null) return response;
 
-                if (received <= 0)
-                {
-                    ResetConnection();
-                    attempt++;
-                    await Task.Delay(RetryDelayMs);
-                    continue;
-                }
-
-                var responseJson = Encoding.UTF8.GetString(buffer, 0, received);
-                return JsonDocument.Parse(responseJson);
+                ResetConnection();
+                attempt++;
+                await Task.Delay(RetryDelayMs);
             }
             catch (SocketException ex) when (
                 ex.SocketErrorCode == SocketError.ConnectionReset ||
@@ -224,6 +217,43 @@ public class DAMXClient : IDisposable
         throw new IOException($"Failed to communicate with daemon after {MaxRetryAttempts} attempts");
     }
 
+
+    /// <summary>Read one JSON object, which can arrive in several pieces</summary>
+    /// <returns>Null if the daemon closed the connection</returns>
+    private async Task<JsonDocument?> ReceiveResponseAsync()
+    {
+        using var response = new MemoryStream();
+        var buffer = new byte[16384];
+        while (true)
+        {
+            var received = await _socket.ReceiveAsync(buffer, SocketFlags.None);
+            if (received <= 0) return null;
+            response.Write(buffer, 0, received);
+            if (buffer[received - 1] != '}') continue;
+
+            var reader = new Utf8JsonReader(response.GetBuffer().AsSpan(0, (int)response.Length), false, default);
+            if (JsonDocument.TryParseValue(ref reader, out var document)) return document;
+        }
+    }
+
+    /// <summary>Temperatures since the computer started</summary>
+    /// <param name="seconds">Only the last seconds, 0 for everything</param>
+    public async Task<TemperatureHistory?> GetHistoryAsync(int seconds)
+    {
+        using var response = await SendCommandAsync("get_history",
+            new Dictionary<string, object> { { "seconds", seconds } });
+        return response.RootElement.GetProperty("success").GetBoolean()
+            ? response.RootElement.GetProperty("data").Deserialize<TemperatureHistory>()
+            : null;
+    }
+
+    /// <summary>Save the fan curves of a power mode and use them from now on</summary>
+    public async Task<bool> SetFanCurveAsync(string profile, List<int[]> cpu, List<int[]> gpu)
+    {
+        using var response = await SendCommandAsync("set_fan_curve",
+            new Dictionary<string, object> { { "profile", profile }, { "cpu", cpu }, { "gpu", gpu } });
+        return response.RootElement.GetProperty("success").GetBoolean();
+    }
 
     /// <summary>
     ///     Get all settings from the DAMX-Daemon
@@ -561,6 +591,8 @@ public class DAMXSettings
 
     [JsonPropertyName("fan_speed")] public FanSpeedSettings FanSpeed { get; set; } = new();
 
+    [JsonPropertyName("fan_control")] public FanControlSettings FanControl { get; set; } = new();
+
     [JsonPropertyName("lcd_override")] public string LcdOverride { get; set; } = "0";
 
     [JsonPropertyName("usb_charging")] public string UsbCharging { get; set; } = "0";
@@ -585,4 +617,33 @@ public class FanSpeedSettings
     [JsonPropertyName("cpu")] public string Cpu { get; set; } = "0";
 
     [JsonPropertyName("gpu")] public string Gpu { get; set; } = "0";
+}
+
+public class FanControlSettings
+{
+    /// <summary>auto, curve, fixed or max</summary>
+    [JsonPropertyName("state")] public string State { get; set; } = "auto";
+
+    [JsonPropertyName("curve_allowed")] public bool CurveAllowed { get; set; }
+
+    /// <summary>[temperature, speed] pairs of the active power mode</summary>
+    [JsonPropertyName("cpu")] public List<int[]> Cpu { get; set; } = new();
+
+    [JsonPropertyName("gpu")] public List<int[]> Gpu { get; set; } = new();
+
+    [JsonPropertyName("min_speed")] public int MinSpeed { get; set; } = 20;
+
+    [JsonPropertyName("safety_temp")] public int SafetyTemp { get; set; } = 95;
+}
+
+public class TemperatureHistory
+{
+    /// <summary>Seconds since the computer started, like the first number of every sample</summary>
+    [JsonPropertyName("now")] public double Now { get; set; }
+
+    /// <summary>Seconds between two samples</summary>
+    [JsonPropertyName("interval")] public double Interval { get; set; }
+
+    /// <summary>[time, processor, graphics]; a temperature is null when it could not be read</summary>
+    [JsonPropertyName("samples")] public List<double?[]> Samples { get; set; } = new();
 }

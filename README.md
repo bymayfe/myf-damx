@@ -38,7 +38,9 @@ Bu proje, Acer Nitro ve Predator laptoplar için geliştirilen modern Avalonia C
 | **🔄 Uygulama Açılışındaki Mod Yenilemesi** | ⚠️ Yanlış/varsayılan profile atlayabilir | ✅ **Düzeltildi:** Uygulama açıldığı an donanımın ve daemon'un gerçek durumu hatasız okunur |
 | **🔁 Event Loop & Kilitlenme Düzeltmesi** | ⚠️ `IsCheckedChanged` ile programmatic loop riski | ✅ **Düzeltildi:** `Click` bazlı tetikleme ile UI kilitlenmeleri tamamen engellendi |
 | **Fiziksel Mod Tuşu** | Sadece arayüz veya temel yakalama | ✅ Program kapalıyken de 4 mod arasında geçer ve bildirim gösterir |
-| **🌡️ Otomatik Fan** | Fan ayarı moddan bağımsız | ✅ Mod tuşu ve NitroDial her geçişte fanları laptopun kendi otomatik eğrisine bırakır |
+| **🌡️ Fan Eğrisi** | Yalnızca sabit yüzde | ✅ Her güç modunun kendi sıcaklık-fan eğrisi; noktaları sürükleyerek veya hazır ayarla. Uygulama kapalıyken de çalışır |
+| **📈 Sıcaklık Geçmişi** | Son 2 dakika, uygulama açıkken | ✅ Bilgisayar açıldığından beri; 15 dakika, 1 saat veya tümü |
+| **🚀 Otomatik Başlatma** | ❌ Yok | ✅ İsteğe bağlı; oturum açılınca sistem tepsisinde başlar |
 | **🔌 Fiş / Pil Geçişi** | Pilde dengeli moda geçer | ✅ Pilde ECO'ya geçer, fiş takılınca `amd-pmf` ve `power-profiles-daemon`'u Acer'ın moduyla eşitler |
 | **🎛️ NitroDial (KDE Plasma 6)** | ❌ Yok | ✅ Tepsiden mod değiştirme, pil bilgisi ve uykuyu engelleme |
 | **⌨️ Fn Tuşları** | ❌ Yok | ✅ `Fn+F8` mikrofon ve ışığı, `Fn+F10` touchpad bildirimi, `Fn+F11/F12` klavye ışığı, NitroSense tuşu (`myf-linuwu` ile gelir) |
@@ -61,7 +63,13 @@ graph LR
     D --> A
 ```
 
-Modlar yalnızca güç sınırını belirler. Fanlar her modda otomatiktir. İsterseniz arayüzden elle de ayarlayabilirsiniz; mod değişince fanlar yeniden otomatiğe döner.
+Modlar güç sınırını belirler. Fanlar başlangıçta her modda otomatiktir; arayüzün **Fans** sayfasından değiştirebilirsiniz:
+
+- **Automatic:** Hızı laptopun kendi eğrisi belirler.
+- **Custom curve:** Hızı sizin eğriniz belirler. Her mod kendi eğrisini hatırlar. Eğriyi servis uygular, uygulamanın açık olması gerekmez. Fanlar %20'nin altında düzgün dönmediği için alt sınır %20'dir; 95 °C'den itibaren iki fan da tam hızda çalışır.
+- **Fixed speed / Maximum:** Mod değişene kadar geçerlidir.
+
+Sessiz modda fanlar her zaman otomatiktir.
 
 ### 🔋 Pildeyken:
 - 🟢 **ECO Modu (`low-power`)** ⮀ 🟠 **Dengeli Mod (`balanced`)**

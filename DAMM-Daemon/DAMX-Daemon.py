@@ -23,9 +23,10 @@ from enum import Enum
 from PowerSourceDetection import PowerSourceDetector 
 from typing import Dict, List, Tuple, Set
 from KeyboardMonitor import KeyboardMonitor
+from FanControl import FanController
 
 # Constants
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 SOCKET_PATH = "/var/run/DAMX.sock"
 LOG_PATH = "/var/log/DAMX_Daemon_Log.log"
 CONFIG_PATH = "/etc/DAMX_Daemon/config.ini"
@@ -150,6 +151,7 @@ class DAMXManager:
             raise FileNotFoundError(f"Base path does not exist: {self.base_path}")
         
         self.power_monitor = None
+        self.fan_controller = FanController(self)
 
     def _get_restart_attempts(self) -> int:
         """Get current restart attempt count"""
@@ -734,7 +736,10 @@ class DAMXManager:
         if profile == "balanced-performance":
             self._reset_power_profiles_daemon()
 
-        return self._write_file("/sys/firmware/acpi/platform_profile", profile)
+        success = self._write_file("/sys/firmware/acpi/platform_profile", profile)
+        if success and "fan_speed" in self.available_features:
+            self.fan_controller.mode_changed()
+        return success
 
     def _reset_power_profiles_daemon(self):
         """Put power-profiles-daemon on 'balanced' before entering balanced-performance.
@@ -1051,6 +1056,9 @@ class DAMXManager:
                 "cpu": cpu_fan,
                 "gpu": gpu_fan
             }
+            settings["fan_control"] = self.fan_controller.status()
+            settings["thermal_profile"]["current"] = (
+                settings["thermal_profile"]["current"] or self.fan_controller.mode or "")
 
         if "lcd_override" in self.available_features:
             settings["lcd_override"] = self.get_lcd_override()
@@ -1196,7 +1204,9 @@ class DaemonServer:
 
     def process_command(self, command: str, params: Dict) -> Dict:
         """Process a command from the client"""
-        log.info(f"Processing command: {command} with params: {params}")
+        # The app polls these all the time
+        if command not in ("get_all_settings", "get_history", "ping"):
+            log.info(f"Processing command: {command} with params: {params}")
 
         try:
             if command == "get_all_settings":
@@ -1314,11 +1324,29 @@ class DaemonServer:
 
                 cpu = params.get("cpu", 0)
                 gpu = params.get("gpu", 0)
-                success = self.manager.set_fan_speed(cpu, gpu)
+                success = self.manager.fan_controller.set_speed(cpu, gpu)
                 return {
                     "success": success,
                     "data": {"cpu": cpu, "gpu": gpu} if success else None,
                     "error": "Failed to set fan speed" if not success else None
+                }
+
+            elif command == "set_fan_curve":
+                if "fan_speed" not in self.manager.available_features:
+                    return {
+                        "success": False,
+                        "error": "Fan speed control is not supported on this device"
+                    }
+
+                self.manager.fan_controller.set_curve(
+                    params.get("profile", ""), params.get("cpu"), params.get("gpu"))
+                return {"success": True}
+
+            elif command == "get_history":
+                return {
+                    "success": True,
+                    "data": self.manager.fan_controller.history.get(
+                        params.get("seconds", 0), params.get("points", 300))
                 }
 
             elif command == "set_lcd_override":
@@ -1677,6 +1705,7 @@ class DAMXDaemon:
             self.running = True
             self.server = DaemonServer(self.manager)
             self.power_monitor.start_monitoring()
+            self.manager.fan_controller.start()
             self.server.start()
             # Start keyboard monitoring
             
@@ -1701,6 +1730,8 @@ class DAMXDaemon:
     
         if self.power_monitor:
             self.power_monitor.stop_monitoring()
+
+        self.manager.fan_controller.stop()
     
         # Remove PID file
         try:

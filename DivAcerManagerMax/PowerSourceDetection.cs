@@ -6,7 +6,7 @@ using System.Timers;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
-public class PowerSourceDetection
+public class PowerSourceDetection : IDisposable
 {
     private readonly List<string> _possiblePowerSupplyPaths;
     private readonly Timer _powerSourceCheckTimer;
@@ -33,6 +33,11 @@ public class PowerSourceDetection
 
         // Initial check of power source
         UpdatePowerSourceStatus();
+    }
+
+    public void Dispose()
+    {
+        _powerSourceCheckTimer.Dispose();
     }
 
     private void OnTimerElapsed(object sender, ElapsedEventArgs e)

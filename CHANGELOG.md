@@ -4,6 +4,20 @@ Bu belge, **[myf-damx](https://github.com/bymayfe/myf-damx)** ile orijinal **[PX
 
 ---
 
+## 🚀 Sürüm 2.8.0
+
+### Eklenenler
+- **Fan eğrisi:** Fans sayfasında noktaları sürüklenen sıcaklık-fan grafiği, üç hazır ayar ve istenirse her fan için ayrı eğri. Her güç modu kendi eğrisini hatırlar. Eğriyi servis uygular; sensör okunamazsa veya servis durursa fanları laptopa geri bırakır.
+- **Sıcaklık geçmişi:** Servis sıcaklıkları bilgisayar açıldığından beri kaydeder. Grafik 15 dakikayı, 1 saati veya tümünü gösterir; uyku süresi boşluk olarak görünür.
+- **Bilgisayarla başlatma:** System sayfasındaki ayar, uygulamayı oturum açılınca sistem tepsisinde başlatır. Pencere kapalıyken uygulama sensör okumaz.
+- **Tek pencere:** Uygulama çalışırken yeniden açmak veya NitroSense tuşuna basmak var olan pencereyi getirir.
+
+### Değişenler
+- Mod değişince fanlar o mod için kayıtlı seçime geçer: otomatik veya özel eğri. Önceden her zaman otomatiğe dönerdi.
+- Uyuyan NVIDIA ekran kartı artık sıcaklık okumak için uyandırılmaz.
+
+---
+
 ## 🚀 Sürüm 2.7.0
 
 ### Eklenenler

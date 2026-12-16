@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -107,6 +108,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private TextBlock _updateStatusText;
     private TextBlock _powerSourceText;
     private MaterialIcon _powerSourceIcon;
+    private RadioButton _curveFanSpeedRadioButton;
+    private FanCurveEditor _curveEditor;
+    private TextBlock _curveTitle;
+    private TextBlock _curveHint;
+    private RadioButton _gpuCurveButton;
+    private ToggleSwitch _sameCurveSwitch;
+    private ToggleSwitch _autostartSwitch;
+    private Dashboard _dashboard;
+    private List<int[]> _cpuCurve = new();
+    private List<int[]> _gpuCurve = new();
+    private int _ticksToHistory;
 
     public MainWindow()
     {
@@ -126,16 +138,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _syncTimer.Tick += SyncTimer_Tick;
         _syncTimer.Start();
 
-        Closing += (_, _) => _syncTimer?.Stop();
+        Dispatcher.UIThread.UnhandledException += OnUnhandledException;
 
-        // A command can fail at any time if the daemon stops. Wait for it instead of crashing.
-        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        Closed += (_, _) =>
         {
-            if (e.Exception is not (InvalidOperationException { Message: DAMXClient.NotConnectedMessage }
-                or IOException or SocketException)) return;
-            e.Handled = true;
-            SetConnected(false);
+            // The app may stay in the tray and open a new window later
+            _syncTimer.Stop();
+            _dashboard.Stop();
+            _powerDetection.Dispose();
+            _client.Dispose();
+            Dispatcher.UIThread.UnhandledException -= OnUnhandledException;
         };
+    }
+
+    // A command can fail at any time if the daemon stops. Wait for it instead of crashing.
+    private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        if (e.Exception is not (InvalidOperationException { Message: DAMXClient.NotConnectedMessage }
+            or IOException or SocketException)) return;
+        e.Handled = true;
+        SetConnected(false);
     }
 
     public bool IsCalibrating
@@ -222,6 +244,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _updateStatusText = nameScope.Find<TextBlock>("UpdateStatusText");
         _powerSourceText = nameScope.Find<TextBlock>("PowerSourceText");
         _powerSourceIcon = nameScope.Find<MaterialIcon>("PowerSourceIcon");
+
+        _curveFanSpeedRadioButton = nameScope.Find<RadioButton>("CurveFanSpeedRadioButton");
+        _curveEditor = nameScope.Find<FanCurveEditor>("CurveEditor");
+        _curveTitle = nameScope.Find<TextBlock>("CurveTitle");
+        _curveHint = nameScope.Find<TextBlock>("CurveHint");
+        _gpuCurveButton = nameScope.Find<RadioButton>("GpuCurveButton");
+        _sameCurveSwitch = nameScope.Find<ToggleSwitch>("SameCurveSwitch");
+        _autostartSwitch = nameScope.Find<ToggleSwitch>("AutostartSwitch");
+        _autostartSwitch.IsChecked = Autostart.IsEnabled;
+        _dashboard = nameScope.Find<Dashboard>("DashboardView");
     }
 
     private void AttachEventHandlers()
@@ -250,6 +282,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_gpuFanSlider != null) _gpuFanSlider.PropertyChanged += GpuFanSlider_ValueChanged;
         if (_autoFanSpeedRadioButton != null) _autoFanSpeedRadioButton.Click += AutoFanSpeedRadioButtonClick;
         if (_setManualSpeedButton != null) _setManualSpeedButton.Click += SetManualSpeedButton_OnClick;
+
+        _curveEditor.Edited += async (_, _) => await SaveCurveAsync(_curveEditor.Points);
+        _dashboard.HistoryRangeChanged += async (_, _) => await RefreshHistoryAsync();
+        _dashboard.PropertyChanged += (_, _) => ShowCurrentTemperature();
 
         // Battery calibration handlers
         if (_startCalibrationButton != null) _startCalibrationButton.Click += StartCalibrationButton_Click;
@@ -451,6 +487,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // Quiet mode keeps the fans on the automatic curve
         var fansAdjustable = targetButton != _quietProfileButton || AppState.DevMode;
+        SetEnabled(_curveFanSpeedRadioButton, _settings.FanControl.CurveAllowed);
         SetEnabled(_manualFanSpeedRadioButton, fansAdjustable);
         SetEnabled(_maxFanSpeedRadioButton, fansAdjustable);
     }
@@ -510,20 +547,129 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         int.TryParse(_settings.FanSpeed?.Cpu, out var cpu);
         int.TryParse(_settings.FanSpeed?.Gpu, out var gpu);
 
-        var isAutoMode = cpu == 0 && gpu == 0;
-        var isMaxMode = cpu == 100 && gpu == 100;
-        _isManualFanControl = !isAutoMode && !isMaxMode;
+        var state = _settings.FanControl.State;
+        _isManualFanControl = state == "fixed";
 
-        // Keep the last manual speeds on the sliders while another mode is active
+        // Keep the last fixed speeds on the sliders while something else is active
         if (_isManualFanControl)
         {
             if (_cpuFanSlider != null) _cpuFanSlider.Value = cpu;
             if (_gpuFanSlider != null) _gpuFanSlider.Value = gpu;
         }
 
-        SetRadioButton(_autoFanSpeedRadioButton, isAutoMode);
-        SetRadioButton(_maxFanSpeedRadioButton, isMaxMode);
+        SetRadioButton(_autoFanSpeedRadioButton, state == "auto");
+        SetRadioButton(_curveFanSpeedRadioButton, state == "curve");
+        SetRadioButton(_maxFanSpeedRadioButton, state == "max");
         SetRadioButton(_manualFanSpeedRadioButton, _isManualFanControl);
+        ApplyCurveSettings();
+    }
+
+    private void ApplyCurveSettings()
+    {
+        var fans = _settings.FanControl;
+        if (fans.Cpu.Count < 2 || fans.Gpu.Count < 2 || _curveEditor.IsDragging) return;
+
+        _cpuCurve = fans.Cpu;
+        _gpuCurve = fans.Gpu;
+        if (!SameCurve(_cpuCurve, _gpuCurve)) _sameCurveSwitch.IsChecked = false;
+        _curveEditor.MinSpeed = fans.MinSpeed;
+        _curveEditor.SafetyTemp = fans.SafetyTemp;
+
+        var mode = _settings.ThermalProfile.Current switch
+        {
+            "low-power" => "Eco",
+            "quiet" => "Quiet",
+            "balanced" => "Balanced",
+            "balanced-performance" => "Performance",
+            "performance" => "Turbo",
+            var other => other
+        };
+        SetText(_curveTitle, $"Curve for {mode} mode");
+        SetText(_curveHint,
+            "Drag a point: right is hotter, up is faster. The fans follow as soon as you let go, and each power mode " +
+            $"keeps its own curve. From {fans.SafetyTemp}°C both fans always run at full speed.");
+        ShowCurve();
+    }
+
+    private static bool SameCurve(List<int[]> a, List<int[]> b)
+    {
+        return a.SelectMany(p => p).SequenceEqual(b.SelectMany(p => p));
+    }
+
+    private bool IsEditingGpuCurve => _sameCurveSwitch.IsChecked != true && _gpuCurveButton.IsChecked == true;
+
+    private void ShowCurve()
+    {
+        _curveEditor.LineBrush = this.FindResource(IsEditingGpuCurve ? "GpuBrush" : "CpuBrush") as IBrush ?? Brushes.White;
+        _curveEditor.Points = IsEditingGpuCurve ? _gpuCurve : _cpuCurve;
+        ShowCurrentTemperature();
+    }
+
+    private void ShowCurrentTemperature()
+    {
+        _curveEditor.CurrentTemp = IsEditingGpuCurve ? _dashboard.GpuTemp : _dashboard.CpuTemp;
+    }
+
+    private async Task SaveCurveAsync(List<int[]> points)
+    {
+        if (!_isConnected) return;
+        var same = _sameCurveSwitch.IsChecked == true;
+        if (same || !IsEditingGpuCurve) _cpuCurve = points;
+        if (same || IsEditingGpuCurve) _gpuCurve = points;
+        if (!await _client.SetFanCurveAsync(_settings.ThermalProfile.Current, _cpuCurve, _gpuCurve))
+            await ShowMessageBox("Fan curve", "The daemon did not accept this curve. Its log has the details.");
+        await LoadSettingsAsync();
+    }
+
+    private async void CurveFanSpeedRadioButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        await SaveCurveAsync(_curveEditor.Points);
+    }
+
+    private void CurveFan_OnClick(object? sender, RoutedEventArgs e)
+    {
+        ShowCurve();
+    }
+
+    private async void SameCurveSwitch_OnClick(object? sender, RoutedEventArgs e)
+    {
+        // The curve on the screen becomes the one for both
+        if (_sameCurveSwitch.IsChecked == true) await SaveCurveAsync(_curveEditor.Points);
+        else ShowCurve();
+    }
+
+    private async void CurvePreset_OnClick(object? sender, RoutedEventArgs e)
+    {
+        List<int[]> points = (sender as Button)?.Tag switch
+        {
+            "silent" => [[45, 20], [60, 25], [70, 35], [78, 50], [86, 70], [93, 100]],
+            "cool" => [[35, 30], [45, 40], [55, 55], [65, 70], [75, 85], [82, 100]],
+            _ => [[40, 20], [50, 25], [60, 35], [70, 50], [80, 70], [90, 100]]
+        };
+        _curveEditor.Points = points;
+        await SaveCurveAsync(points);
+    }
+
+    private void AutostartSwitch_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var enabled = _autostartSwitch.IsChecked == true;
+        try
+        {
+            Autostart.Set(enabled);
+            (Application.Current as App)?.ShowTrayIcon(enabled);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _autostartSwitch.IsChecked = Autostart.IsEnabled;
+            _ = ShowMessageBox("Start with the computer", ex.Message);
+        }
+    }
+
+    private async Task RefreshHistoryAsync()
+    {
+        _ticksToHistory = 10;
+        if (!_isConnected || !IsVisible) return;
+        if (await _client.GetHistoryAsync(_dashboard.HistorySeconds) is { } history) _dashboard.ShowHistory(history);
     }
 
     private static string FormatFanSpeed(int speed)
@@ -732,13 +878,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
             }
 
+            if (--_ticksToHistory <= 0) await RefreshHistoryAsync();
+
             // Pick up changes made with the mode key or the widget
             var old = _settings;
             var current = await _client.GetAllSettingsAsync();
             if (current?.ThermalProfile == null || !ReferenceEquals(old, _settings)) return;
 
             var profileChanged = current.ThermalProfile.Current != old.ThermalProfile?.Current;
-            var fansChanged = current.FanSpeed?.Cpu != old.FanSpeed?.Cpu || current.FanSpeed?.Gpu != old.FanSpeed?.Gpu;
+            // A running curve changes the speed all the time; that is not a new setting
+            var fansChanged = current.FanControl.State != old.FanControl.State ||
+                              (current.FanControl.State != "curve" &&
+                               (current.FanSpeed?.Cpu != old.FanSpeed?.Cpu ||
+                                current.FanSpeed?.Gpu != old.FanSpeed?.Gpu)) ||
+                              !SameCurve(current.FanControl.Cpu, old.FanControl.Cpu) ||
+                              !SameCurve(current.FanControl.Gpu, old.FanControl.Gpu);
             _settings = current;
             if (profileChanged) UpdateProfileButtons();
             if (profileChanged || fansChanged) ApplyFanSettings();
@@ -767,9 +921,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _ => "balanced"
         };
 
-        // Same as the mode key: a new mode always starts with automatic fans
+        // The daemon also sets the fans to what is saved for this mode
         await _client.SetThermalProfileAsync(profile);
-        await _client.SetFanSpeedAsync(0, 0);
         await LoadSettingsAsync();
     }
 

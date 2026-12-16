@@ -82,7 +82,7 @@ fi
 echo "📌 [Component 1/3] Background Daemon"
 echo "   ℹ️  What this does:"
 echo "       • Cycles the modes with the physical key (Quiet ➔ Balanced ➔ Performance ➔ Turbo)."
-echo "       • Leaves the fans on the laptop's own automatic curve in every mode."
+echo "       • Runs your custom fan curves and records the temperatures since boot."
 echo "       • Switches to ECO on battery and restores all power drivers when you plug in."
 echo ""
 INSTALL_DAEMON=true
@@ -131,6 +131,7 @@ mkdir -p "${OPT_DIR}/gui"
 if [ "$INSTALL_DAEMON" = true ]; then
   echo "📦 [1/3] Installing DAMX Daemon & Keyboard Monitor..."
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/DAMX-Daemon.py" "${OPT_DIR}/daemon/"
+  cp -fv "${SCRIPT_DIR}/DAMM-Daemon/FanControl.py" "${OPT_DIR}/daemon/"
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/KeyboardMonitor.py" "${OPT_DIR}/daemon/"
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/PowerSourceDetection.py" "${OPT_DIR}/daemon/"
   chmod +x "${OPT_DIR}/daemon/DAMX-Daemon.py"

@@ -201,6 +201,13 @@
         <Style Selector="RadioButton.mode:checked /template/ Border#light">
             <Setter Property="Opacity" Value="1" />
         </Style>
+        <Style Selector="RadioButton.small">
+            <Setter Property="Padding" Value="12 6" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="RadioButton.small /template/ Border#light">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
         <Style Selector="RadioButton.direction:not(:checked)">
             <Setter Property="Background" Value="{StaticResource HoverBrush}" />
         </Style>

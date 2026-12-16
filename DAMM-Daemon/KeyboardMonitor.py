@@ -3,7 +3,7 @@
 """
 KeyboardMonitor - Built-in Acer Nitro/Predator Hotkey & Turbo Button Monitor
 Handles KEY_PROG1 (NitroSense Key, 148/425) and KEY_PROG2 (Gaming Turbo Key, 149/136)
-Every mode leaves the fans on EC automatic control; the mode only selects the power limits.
+The fans follow what is saved for the new mode: EC automatic control or a custom curve.
 """
 
 import os
@@ -121,19 +121,11 @@ class KeyboardMonitor:
         env = self.get_user_session_env(target_user)
         self.log.info(f"Launching DAMX GUI for user '{target_user}'...")
 
-        # Check if already running
-        try:
-            pgrep_res = subprocess.run(['pgrep', '-f', 'DivAcerManagerMax'], capture_output=True, text=True)
-            if pgrep_res.returncode == 0:
-                self.log.info("DivAcerManagerMax is already running in background.")
-                return
-        except Exception:
-            pass
-
+        # If the app is already running, this second start only brings its window to the front
         cmd = [
             'systemd-run',
             f'--machine={target_user}@.host',
-            '--user',
+            '--user', '--collect',
             '/usr/bin/damx'
         ]
 
@@ -161,7 +153,7 @@ class KeyboardMonitor:
         return False
 
     def cycle_thermal_profile(self):
-        """Cycle thermal profiles and hand the fans back to EC automatic control."""
+        """Cycle thermal profiles; the fans follow what is saved for the new mode."""
         if not self.manager:
             self.log.error("No DAMXManager attached to KeyboardMonitor")
             return
@@ -188,13 +180,11 @@ class KeyboardMonitor:
 
             target_mode, title, icon = next_info
 
-            self.log.info(f"Cycling Thermal Profile: '{current}' -> '{target_mode}' (Fans: auto)")
+            self.log.info(f"Cycling Thermal Profile: '{current}' -> '{target_mode}'")
             self.manager.set_thermal_profile(target_mode)
-            # 0,0 = EC automatic curve; also clears any manual speed set from the GUI
-            if hasattr(self.manager, 'set_fan_speed'):
-                self.manager.set_fan_speed(0, 0)
-
-            self.send_desktop_notification(f"Termal Mod: {title}", "Fanlar: Otomatik", icon)
+            custom = self.manager.fan_controller.status()["state"] == "curve"
+            self.send_desktop_notification(
+                f"Termal Mod: {title}", "Fanlar: Özel eğri" if custom else "Fanlar: Otomatik", icon)
 
     def show_touchpad_state(self, enabled):
         """Show the Plasma on-screen message; the firmware has already switched the touchpad."""

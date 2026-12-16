@@ -2,7 +2,7 @@
 # Helper for the NitroDial widget.
 #   status        profile, power source and battery level (cheap, read straight from sysfs)
 #   status full   also battery details, CPU temperature and fan speeds
-#   set <mode>    switch mode through the DAMX daemon and return the fans to auto
+#   set <mode>    switch mode through the DAMX daemon, which also sets the fans for it
 # The daemon logs every request, so polling deliberately avoids its socket.
 
 read_file() { value=; [ -r "$1" ] && read -r value < "$1"; printf '%s' "$value"; }
@@ -70,7 +70,6 @@ def request(command, params):
 
 try:
     request("set_thermal_profile", {"profile": sys.argv[1]})
-    request("set_fan_speed", {"cpu": 0, "gpu": 0})
 except OSError as e:
     sys.exit(f"DAMX daemon: {e}")
 PY
