@@ -4,3 +4,7 @@ __pycache__/
 bin/
 obj/
 .env
+packaging/*.tar.gz
+packaging/*.pkg.tar.zst
+packaging/src/
+packaging/pkg/

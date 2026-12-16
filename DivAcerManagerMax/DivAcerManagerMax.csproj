@@ -1,8 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net9.0</TargetFramework>
         <Nullable>enable</Nullable>
+        <Version>2.7.0</Version>
         <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -33,14 +34,11 @@
     <ItemGroup>
         <AvaloniaResource Include="Assets\Fonts\OpenSans-SemiBold.ttf"/>
         <AvaloniaResource Include="Assets\Fonts\OpenSans.ttf"/>
-        <AvaloniaResource Include="Assets\Fonts\Oxanium-Bold.ttf"/>
         <AvaloniaResource Include="Assets\Fonts\Oxanium.ttf"/>
         <None Remove="iconTransparent.png"/>
         <AvaloniaResource Include="iconTransparent.png"/>
         <None Remove="icon.png"/>
         <AvaloniaResource Include="icon.png"/>
-        <None Remove="closeupTransparent.png"/>
-        <AvaloniaResource Include="closeupTransparent.png"/>
     </ItemGroup>
 
     <ItemGroup>

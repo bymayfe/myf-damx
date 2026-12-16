@@ -1,0 +1,59 @@
+# Maintainer: bymayfe <https://github.com/bymayfe>
+
+pkgname=myf-damx
+pkgver=2.7.0
+_driverver=1.0.3
+pkgrel=1
+pkgdesc="Power modes, fans, battery and keyboard light for Acer Nitro and Predator laptops"
+arch=('x86_64')
+url="https://github.com/bymayfe/myf-damx"
+license=('GPL-3.0-or-later' 'GPL-2.0-only')
+depends=('dkms' 'dotnet-runtime-9.0' 'hicolor-icon-theme' 'libnotify' 'python' 'python-evdev')
+makedepends=('dotnet-sdk-9.0')
+optdepends=('plasma-workspace: NitroDial, the system tray widget'
+            'linux-headers: builds the driver for the linux kernel'
+            'linux-cachyos-headers: builds the driver for the linux-cachyos kernel'
+            'linux-lts-headers: builds the driver for the linux-lts kernel')
+provides=('damx' 'linuwu-sense-dkms')
+conflicts=('damx' 'div-acer-manager-max' 'linuwu-sense-dkms')
+options=('!strip' '!debug')
+install="$pkgname.install"
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+        "myf-linuwu-$_driverver.tar.gz::https://github.com/bymayfe/myf-linuwu/archive/refs/tags/v$_driverver.tar.gz")
+sha256sums=('SKIP'
+            'SKIP')
+
+build() {
+  cd "$pkgname-$pkgver/DivAcerManagerMax"
+  export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+  dotnet publish -c Release -r linux-x64 --self-contained false -p:DebugType=none -o "$srcdir/gui"
+}
+
+package() {
+  # Driver, built for each kernel by DKMS
+  cd "$srcdir/myf-linuwu-$_driverver"
+  install -Dm644 -t "$pkgdir/usr/src/linuwu_sense-$_driverver" linuwu_sense.c Makefile dkms.conf
+  install -Dm644 configs/90-acer-nitro-an16.hwdb -t "$pkgdir/usr/lib/udev/hwdb.d"
+  install -Dm644 configs/acer-nitro-micmute-led.conf -t "$pkgdir/usr/share/myf-damx"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.driver"
+  echo 'blacklist acer_wmi' | install -Dm644 /dev/stdin "$pkgdir/usr/lib/modprobe.d/$pkgname.conf"
+  echo 'linuwu_sense' | install -Dm644 /dev/stdin "$pkgdir/usr/lib/modules-load.d/$pkgname.conf"
+
+  cd "$srcdir/$pkgname-$pkgver"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+
+  # Daemon
+  install -Dm644 -t "$pkgdir/opt/damx/daemon" DAMM-Daemon/{DAMX-Daemon,KeyboardMonitor,PowerSourceDetection}.py
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" packaging/{damx-daemon,linuwu_sense}.service
+
+  # App
+  install -d "$pkgdir/opt/damx/gui" "$pkgdir/usr/bin"
+  cp -r "$srcdir/gui/." "$pkgdir/opt/damx/gui/"
+  ln -s /opt/damx/gui/DivAcerManagerMax "$pkgdir/usr/bin/damx"
+  install -Dm644 packaging/damx.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 DivAcerManagerMax/icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/damx.png"
+
+  # NitroDial, the Plasma widget
+  install -d "$pkgdir/usr/share/plasma/plasmoids"
+  cp -r widget "$pkgdir/usr/share/plasma/plasmoids/io.github.bymayfe.nitromodes"
+}

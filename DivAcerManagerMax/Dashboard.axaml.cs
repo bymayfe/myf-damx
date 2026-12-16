@@ -3,22 +3,19 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Avalonia.Animation;
 using Avalonia.Controls;
-using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Avalonia;
 using LiveChartsCore.SkiaSharpView.Painting;
-using Material.Icons.Avalonia;
 using SkiaSharp;
 
 namespace DivAcerManagerMax;
@@ -26,14 +23,7 @@ namespace DivAcerManagerMax;
 public partial class Dashboard : UserControl, INotifyPropertyChanged
 {
     private const int REFRESH_INTERVAL_MS = 2000; // 2 seconds
-    private const int MAX_HISTORY_POINTS = 60; // 1 minute of history (30 * 2s refresh)
-
-    private const int MIN_RPM_FOR_ANIMATION = 100;
-    private const double MAX_ANIMATION_DURATION = 5.0; // seconds for very slow rotation
-    private const double MIN_ANIMATION_DURATION = 0.05; // seconds for very fast rotation
-    private const int RPM_CHANGE_THRESHOLD = 500; // Only update animation if RPM changes by this much
-    private readonly RotateTransform _cpuFanRotateTransform;
-    private readonly RotateTransform _gpuFanRotateTransform;
+    private const int MAX_HISTORY_POINTS = 60; // 2 minutes of history
 
     // Timer to refresh dynamic system metrics
     private readonly DispatcherTimer _refreshTimer;
@@ -41,12 +31,12 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     // Cache for system info paths
     private readonly Dictionary<string, string> _systemInfoPaths = new();
 
-    private bool _animationsInitialized;
     private string? _batteryDir;
     private int _batteryPercentageInt;
     private string _batteryStatus;
-    private string _batteryTimeRemainingString;
-    private Animation? _cpuFanAnimation;
+    private string _batteryTimeRemainingString = "–";
+    private string _batteryTimeLabel = "Time left";
+    private string _batteryHealth = "–";
     private int _cpuFanSpeedRpm;
     private string _cpuName;
     private double _cpuTemp;
@@ -54,7 +44,6 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     private double _cpuUsage;
 
     public bool _fanPathsSearched;
-    private Animation? _gpuFanAnimation;
     private int _gpuFanSpeedRpm;
     private string _gpuName;
     private double _gpuTemp;
@@ -63,8 +52,6 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     private double _gpuUsage;
     private bool _hasBattery;
     private string _kernelVersion;
-    private int _lastCpuRpm;
-    private int _lastGpuRpm;
     private string _osVersion;
     private string _ramTotal;
     private double _ramUsage;
@@ -76,13 +63,6 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
         InitializeComponent();
         DataContext = this;
 
-        // Initialize rotate transforms
-        _cpuFanRotateTransform = new RotateTransform();
-        _gpuFanRotateTransform = new RotateTransform();
-
-        // Initialize default values for battery properties
-        BatteryPercentage.Text = "0";
-        BatteryTimeRemaining.Text = "0";
         BatteryStatus = "Unknown";
 
         // Fetch static system information once at initialization
@@ -190,6 +170,18 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
         set => SetProperty(ref _batteryTimeRemainingString, value);
     }
 
+    public string BatteryTimeLabel
+    {
+        get => _batteryTimeLabel;
+        set => SetProperty(ref _batteryTimeLabel, value);
+    }
+
+    public string BatteryHealth
+    {
+        get => _batteryHealth;
+        set => SetProperty(ref _batteryHealth, value);
+    }
+
     public bool HasBattery
     {
         get => _hasBattery;
@@ -233,7 +225,7 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
                 var batteryInfo = GetBatteryInfo();
                 data.BatteryPercentage = batteryInfo.percentage;
                 data.BatteryStatus = batteryInfo.status;
-                data.BatteryTimeRemaining = $"{batteryInfo.timeRemaining:F2} hours";
+                data.BatteryTimeRemaining = FormatHours(batteryInfo.timeRemaining);
                 return data;
             });
 
@@ -248,12 +240,10 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
                 GpuUsage = metricsData.GpuUsage;
                 BatteryPercentageInt = metricsData.BatteryPercentage;
                 BatteryStatus = metricsData.BatteryStatus;
-                BatteryTimeRemaining.Text = metricsData.BatteryTimeRemaining;
-                BatteryLevelBar.Value = metricsData.BatteryPercentage;
-
-                CpuFanSpeed.Text = $"{metricsData.CpuFanSpeedRPM} RPM";
-                GpuFanSpeed.Text = $"{metricsData.GpuFanSpeedRPM} RPM";
-                UpdateFanAnimations();
+                BatteryTimeLabel = metricsData.BatteryStatus == "Charging" ? "Time to full" : "Time left";
+                BatteryTimeRemainingString = metricsData.BatteryTimeRemaining;
+                CpuFanSpeedRPM = metricsData.CpuFanSpeedRPM;
+                GpuFanSpeedRPM = metricsData.GpuFanSpeedRPM;
 
                 // Update temperature history charts
                 if (_cpuTempHistory.Count >= MAX_HISTORY_POINTS)
@@ -549,7 +539,7 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
             {
                 var kbytes = long.Parse(match.Groups[1].Value);
                 var gbytes = kbytes / (1024.0 * 1024.0);
-                return $"{gbytes:F2} GB";
+                return $"{gbytes:0} GB";
             }
 
             return "Unknown";
@@ -599,6 +589,17 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
 
                 _systemInfoPaths["capacity"] = Path.Combine(_batteryDir, "capacity");
                 _systemInfoPaths["status"] = Path.Combine(_batteryDir, "status");
+
+                foreach (var kind in new[] { "energy", "charge" })
+                {
+                    var full = Path.Combine(_batteryDir, kind + "_full");
+                    var design = Path.Combine(_batteryDir, kind + "_full_design");
+                    if (!File.Exists(full) || !File.Exists(design)) continue;
+                    if (long.TryParse(File.ReadAllText(full), out var now) &&
+                        long.TryParse(File.ReadAllText(design), out var original) && original > 0)
+                        BatteryHealth = $"{100.0 * now / original:0}%";
+                    break;
+                }
             }
         }
         catch (Exception ex)
@@ -620,24 +621,22 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
             new LineSeries<double>
             {
                 Values = _cpuTempHistory,
-                Name = "CPU Temperature",
-                Stroke = new SolidColorPaint(SKColors.CornflowerBlue) { StrokeThickness = 3 },
-                GeometryStroke = new SolidColorPaint(SKColors.DeepSkyBlue),
-                GeometryFill = new SolidColorPaint(SKColors.DeepSkyBlue),
-                Fill = new SolidColorPaint(SKColors.Transparent),
-                GeometrySize = 5,
-                XToolTipLabelFormatter = chartPoint => $"CPU: {chartPoint.Label}°C"
+                Name = "Processor",
+                Stroke = new SolidColorPaint(SKColor.Parse("#5AA9E6")) { StrokeThickness = 2 },
+                Fill = null,
+                GeometrySize = 0,
+                LineSmoothness = 0,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:0}°C"
             },
             new LineSeries<double>
             {
                 Values = _gpuTempHistory,
-                Name = "GPU Temperature",
-                Stroke = new SolidColorPaint(SKColors.LimeGreen) { StrokeThickness = 3 },
-                GeometryFill = new SolidColorPaint(SKColors.GreenYellow),
-                GeometryStroke = new SolidColorPaint(SKColors.GreenYellow),
-                Fill = new SolidColorPaint(SKColors.Transparent),
-                GeometrySize = 5,
-                XToolTipLabelFormatter = chartPoint => $"GPU: {chartPoint.Label}°C"
+                Name = "Graphics",
+                Stroke = new SolidColorPaint(SKColor.Parse("#8FCB6B")) { StrokeThickness = 2 },
+                Fill = null,
+                GeometrySize = 0,
+                LineSmoothness = 0,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:0}°C"
             }
         };
 
@@ -648,19 +647,17 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
             _temperatureChart.Series = _tempSeries;
             _temperatureChart.XAxes = new List<Axis>
             {
-                new()
-                {
-                    Name = "Time",
-                    IsVisible = false
-                }
+                new() { IsVisible = false, MinLimit = 0, MaxLimit = MAX_HISTORY_POINTS - 1 }
             };
             _temperatureChart.YAxes = new List<Axis>
             {
                 new()
                 {
-                    Name = "Temperature (°C)",
-                    NamePaint = new SolidColorPaint(SKColors.Gray),
-                    LabelsPaint = new SolidColorPaint(SKColors.Gray)
+                    LabelsPaint = new SolidColorPaint(SKColor.Parse("#A3A3AC")),
+                    SeparatorsPaint = new SolidColorPaint(SKColor.Parse("#2C2C31")),
+                    TextSize = 12,
+                    MinStep = 5,
+                    Labeler = value => $"{value:0}°"
                 }
             };
         }
@@ -824,24 +821,11 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     {
         try
         {
-            double temp = 0;
-            double usage = 0;
-
-            // Get GPU temperature
-            var tempOutput = RunCommand("nvidia-smi", "--query-gpu=temperature.gpu --format=csv,noheader");
-            if (double.TryParse(tempOutput.Trim(), out temp))
-            {
-                // temperature is already in celsius
-            }
-
-            // Get GPU utilization
-            var utilOutput = RunCommand("nvidia-smi", "--query-gpu=utilization.gpu --format=csv,noheader");
-            var utilMatch = Regex.Match(utilOutput, @"(\d+)");
-            if (utilMatch.Success && double.TryParse(utilMatch.Groups[1].Value, out usage))
-            {
-                // usage is already in percentage
-            }
-
+            var values = RunCommand("nvidia-smi",
+                "--query-gpu=temperature.gpu,utilization.gpu --format=csv,noheader,nounits").Split(',');
+            if (values.Length < 2) return (0, 0);
+            double.TryParse(values[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var temp);
+            double.TryParse(values[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var usage);
             return (temp, usage);
         }
         catch
@@ -930,14 +914,27 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
     {
         try
         {
-            // First check for hwmon6 directory and collect all temp input files
+            // The numbers of the hwmon folders change between boots, so go by the driver name first
+            foreach (var dir in Directory.GetDirectories("/sys/class/hwmon"))
+            {
+                var nameFile = Path.Combine(dir, "name");
+                var temp = Path.Combine(dir, "temp1_input");
+                if (File.Exists(nameFile) && File.Exists(temp) &&
+                    File.ReadAllText(nameFile).Trim() is "k10temp" or "zenpower" or "coretemp")
+                {
+                    _systemInfoPaths["cpu_temp"] = temp;
+                    break;
+                }
+            }
+
+            // Otherwise collect all temperature files of a sensor with one per core
             string[] hwmonPaths =
             [
                 "/sys/class/hwmon/hwmon5", "/sys/class/hwmon/hwmon6", "/sys/class/hwmon/hwmon7",
                 "/sys/class/hwmon/hwmon8"
             ];
             foreach (var hwmonPath in hwmonPaths)
-                if (Directory.Exists(hwmonPath))
+                if (!_systemInfoPaths.ContainsKey("cpu_temp") && Directory.Exists(hwmonPath))
                 {
                     var tempFiles = Directory.GetFiles(hwmonPath, "temp*_input");
                     if (tempFiles.Length > 3)
@@ -960,7 +957,7 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
 
 
             foreach (var pathPattern in possibleCpuTempPaths)
-                if (Directory.Exists(Path.GetDirectoryName(pathPattern) ?? string.Empty))
+                if (!_systemInfoPaths.ContainsKey("cpu_temp") && Directory.Exists(Path.GetDirectoryName(pathPattern) ?? string.Empty))
                 {
                     var files = Directory.GetFiles(Path.GetDirectoryName(pathPattern) ?? string.Empty,
                         Path.GetFileName(pathPattern));
@@ -1342,8 +1339,6 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
                 }
             }
 
-            CpuFanSpeedRPM = cpuFanSpeed;
-            GpuFanSpeedRPM = gpuFanSpeed;
             return (cpuFanSpeed, gpuFanSpeed);
         }
         catch (Exception ex)
@@ -1353,99 +1348,11 @@ public partial class Dashboard : UserControl, INotifyPropertyChanged
         }
     }
 
-    private void InitializeFanAnimations(MaterialIcon cpuFanIcon, MaterialIcon gpuFanIcon)
+    private static string FormatHours(double hours)
     {
-        // Set up render transforms
-        cpuFanIcon.RenderTransform = new RotateTransform();
-        gpuFanIcon.RenderTransform = new RotateTransform();
-
-        // Create CPU fan animation
-        _cpuFanAnimation = new Animation
-        {
-            Duration = TimeSpan.FromSeconds(1),
-            IterationCount = IterationCount.Infinite,
-            Children =
-            {
-                new KeyFrame
-                {
-                    Cue = new Cue(0d),
-                    Setters = { new Setter(RotateTransform.AngleProperty, 0d) }
-                },
-                new KeyFrame
-                {
-                    Cue = new Cue(1d),
-                    Setters = { new Setter(RotateTransform.AngleProperty, 360d) }
-                }
-            }
-        };
-
-        // Create GPU fan animation
-        _gpuFanAnimation = new Animation
-        {
-            Duration = TimeSpan.FromSeconds(1),
-            IterationCount = IterationCount.Infinite,
-            Children =
-            {
-                new KeyFrame
-                {
-                    Cue = new Cue(0d),
-                    Setters = { new Setter(RotateTransform.AngleProperty, 0d) }
-                },
-                new KeyFrame
-                {
-                    Cue = new Cue(1d),
-                    Setters = { new Setter(RotateTransform.AngleProperty, 360d) }
-                }
-            }
-        };
-
-        // Start animations
-        _cpuFanAnimation.RunAsync(cpuFanIcon);
-        _gpuFanAnimation.RunAsync(gpuFanIcon);
-    }
-
-    private void UpdateFanAnimations()
-    {
-        try
-        {
-            var cpuFanIcon = this.FindControl<MaterialIcon>("CpuFanIcon");
-            var gpuFanIcon = this.FindControl<MaterialIcon>("GpuFanIcon");
-
-            if (cpuFanIcon == null || gpuFanIcon == null) return;
-
-            if (!_animationsInitialized)
-            {
-                InitializeFanAnimations(cpuFanIcon, gpuFanIcon);
-                _animationsInitialized = true;
-            }
-
-            if (Math.Abs(_cpuFanSpeedRpm - _lastCpuRpm) >= RPM_CHANGE_THRESHOLD)
-                UpdateFanSpeed(_cpuFanAnimation, _cpuFanSpeedRpm, ref _lastCpuRpm);
-
-            if (Math.Abs(_gpuFanSpeedRpm - _lastGpuRpm) > RPM_CHANGE_THRESHOLD)
-                UpdateFanSpeed(_gpuFanAnimation, _gpuFanSpeedRpm, ref _lastGpuRpm);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error in UpdateFanAnimations: {ex.Message}");
-        }
-    }
-
-    private void UpdateFanSpeed(Animation animation, int currentRpm, ref int lastRpm)
-    {
-        if (currentRpm < MIN_RPM_FOR_ANIMATION)
-        {
-            animation.Duration = TimeSpan.FromSeconds(MAX_ANIMATION_DURATION);
-        }
-        else
-        {
-            var durationSeconds = 1000.0 / currentRpm * 2;
-            durationSeconds = Math.Max(MIN_ANIMATION_DURATION,
-                Math.Min(MAX_ANIMATION_DURATION, durationSeconds));
-            animation.Duration = TimeSpan.FromSeconds(durationSeconds);
-        }
-
-        lastRpm = currentRpm;
+        if (hours <= 0) return "–";
+        var minutes = (int)Math.Round(hours * 60);
+        return minutes < 60 ? $"{minutes} min" : $"{minutes / 60} h {minutes % 60} min";
     }
 
     private (int percentage, string status, double timeRemaining) GetBatteryInfo()

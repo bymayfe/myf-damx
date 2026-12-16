@@ -1,0 +1,27 @@
+_led=/etc/modprobe.d/acer-nitro-micmute-led.conf
+
+post_install() {
+  # This sound setting is only known to work on one model
+  if [ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" = "Nitro AN16-42" ]; then
+    install -Dm644 /usr/share/myf-damx/acer-nitro-micmute-led.conf "$_led"
+  fi
+  systemctl enable damx-daemon.service linuwu_sense.service
+  echo "==> Reboot to load the driver, then start the app with: damx"
+  echo "==> KDE Plasma: log in again to see NitroDial in the system tray."
+}
+
+post_upgrade() {
+  systemctl try-restart damx-daemon.service
+  echo "==> A new driver version is used after the next reboot."
+}
+
+pre_remove() {
+  systemctl disable --now damx-daemon.service
+  systemctl disable linuwu_sense.service
+}
+
+post_remove() {
+  rm -f "$_led"
+  rm -rf /opt/damx/daemon/__pycache__
+  echo "==> Reboot to return to the kernel's own acer_wmi driver."
+}

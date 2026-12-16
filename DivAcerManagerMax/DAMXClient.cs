@@ -16,6 +16,7 @@ namespace DivAcerManagerMax;
 public class DAMXClient : IDisposable
 {
     private const string SocketPath = "/var/run/DAMX.sock";
+    public const string NotConnectedMessage = "Not connected to daemon";
 
     /// <summary>
     ///     Send a command to the DAMX-Daemon and receive response
@@ -159,7 +160,7 @@ public class DAMXClient : IDisposable
                 await ConnectAsync();
 
                 if (!IsConnected)
-                    throw new InvalidOperationException("Not connected to daemon");
+                    throw new InvalidOperationException(NotConnectedMessage);
             }
 
             await _commandLock.WaitAsync();

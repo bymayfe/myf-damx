@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=DAMX
+Comment=Power modes, fans and keyboard light for Acer laptops
+Exec=damx
+Icon=damx
+Type=Application
+Categories=Utility;System;HardwareSettings;
+Keywords=acer;laptop;fan;thermal;nitro;predator;

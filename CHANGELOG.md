@@ -4,6 +4,26 @@ Bu belge, **[myf-damx](https://github.com/bymayfe/myf-damx)** ile orijinal **[PX
 
 ---
 
+## 🚀 Sürüm 2.7.0
+
+### Eklenenler
+- **Arch paketi:** `packaging/PKGBUILD` sürücüyü, tuş ayarlarını, servisi, uygulamayı ve NitroDial'ı tek pakette kurar.
+- **Güncelleme bildirimi:** Uygulama açılırken bu projenin GitHub release'lerine bakar ve yeni sürümü haber verir.
+- **Pil sağlığı ve bellek kullanımı** genel bakış sayfasında görünür.
+
+### Değişenler
+- **Arayüz yeniden tasarlandı:** Mod seçimi her sayfada üstte durur ve fiziksel tuşun ışık rengini taşır. Fanlar kendi sayfasında canlı devirle gösterilir. Pencere 860 piksele kadar daralabilir.
+- **Fan:** Uygulamadan mod değiştirmek de fanları otomatiğe alır; mod tuşu ve NitroDial zaten böyleydi.
+- **Bağlantılar:** Güncelleme, proje ve hata bildirme düğmeleri bu projeye gider.
+
+### Düzeltmeler
+- Servis durduğunda uygulamanın hata verip kapanabilmesi. Artık bekler ve yeniden bağlanır.
+- İşlemci sıcaklığının, çekirdeğin sensör sırasına göre yanlış sensörden okunabilmesi.
+- Uygulama açılırken USB şarj ayarının donanıma gereksiz yere yeniden yazılması.
+- Mod tuşuyla değişen fan ayarının arayüzde görünmemesi.
+
+---
+
 ## 🚀 Sürüm 2.6.0-myf
 
 ### Eklenenler

@@ -1,257 +1,231 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:material="using:Material.Icons.Avalonia"
              x:Class="DivAcerManagerMax.App"
              RequestedThemeVariant="Dark">
-    <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
     <Application.Resources>
-        <!-- Oxanium Regular -->
         <FontFamily x:Key="OxaniumFont">avares://DivAcerManagerMax/Assets/Fonts/Oxanium.ttf#Oxanium</FontFamily>
-
-        <!-- Oxanium Bold (same internal name) -->
-        <FontFamily x:Key="OxaniumBoldFont">avares://DivAcerManagerMax/Assets/Fonts/Oxanium-Bold.ttf#Oxanium</FontFamily>
-
-        <!-- Open Sans Regular -->
         <FontFamily x:Key="OpenSansFont">avares://DivAcerManagerMax/Assets/Fonts/OpenSans.ttf#Open Sans</FontFamily>
-
-        <!-- Open Sans SemiBold -->
         <FontFamily x:Key="OpenSansSemiBoldFont">avares://DivAcerManagerMax/Assets/Fonts/OpenSans-SemiBold.ttf#Open Sans SemiBold</FontFamily>
 
+        <SolidColorBrush x:Key="WindowBrush" Color="#131315" />
+        <SolidColorBrush x:Key="PanelBrush" Color="#1C1C1F" />
+        <SolidColorBrush x:Key="HoverBrush" Color="#26262A" />
+        <SolidColorBrush x:Key="SelectedBrush" Color="#2E2E33" />
+        <SolidColorBrush x:Key="LineBrush" Color="#2C2C31" />
+        <SolidColorBrush x:Key="TextBrush" Color="#EDEDF0" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#A3A3AC" />
+        <SolidColorBrush x:Key="WarningBrush" Color="#F2B04A" />
+        <SolidColorBrush x:Key="CpuBrush" Color="#5AA9E6" />
+        <SolidColorBrush x:Key="GpuBrush" Color="#8FCB6B" />
 
+        <!-- Same colours as the light on the physical mode key -->
+        <SolidColorBrush x:Key="EcoModeBrush" Color="#4CC38A" />
+        <SolidColorBrush x:Key="QuietModeBrush" Color="#F4F4F6" />
+        <SolidColorBrush x:Key="BalancedModeBrush" Color="#F59A2C" />
+        <SolidColorBrush x:Key="PerformanceModeBrush" Color="#F04444" />
+        <SolidColorBrush x:Key="TurboModeBrush" Color="#A871FF" />
     </Application.Resources>
 
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="#3F8FD0" RegionColor="#131315" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <StyleInclude Source="avares://Material.Icons.Avalonia/MaterialIconStyles.axaml" />
         <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
-
     </Application.Styles>
 
     <Application.Styles>
-        <!-- Base Styles -->
-        <Style Selector="TabItem">
-            <Setter Property="FontSize" Value="18" />
-            <Setter Property="FontFamily" Value="{StaticResource OxaniumFont}" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="Foreground" Value="#eff9ff" />
+        <Style Selector="Window">
+            <Setter Property="Background" Value="{StaticResource WindowBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource OpenSansFont}" />
+            <Setter Property="FontSize" Value="14" />
         </Style>
 
-        <Style Selector="TabControl /template/ WrapPanel">
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Top" />
-
+        <!-- Text -->
+        <Style Selector="TextBlock.page">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontFamily" Value="{StaticResource OpenSansSemiBoldFont}" />
+            <Setter Property="Margin" Value="0 0 0 16" />
         </Style>
-
-        <Style Selector="TextBlock.SectionHeader">
-            <Setter Property="FontSize" Value="20" />
-            <Setter Property="FontFamily" Value="{StaticResource OxaniumBoldFont}" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Margin" Value="0 15 0 10" />
-            <Setter Property="Foreground" Value="#eff9ff" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-        </Style>
-
-        <Style Selector="TextBlock.SubHeader">
-            <Setter Property="FontFamily" Value="{StaticResource OxaniumFont}" />
+        <Style Selector="TextBlock.group">
             <Setter Property="FontSize" Value="16" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0 10 0 5" />
+            <Setter Property="FontFamily" Value="{StaticResource OpenSansSemiBoldFont}" />
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.warning">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.reading">
+            <Setter Property="FontFamily" Value="{StaticResource OxaniumFont}" />
+            <Setter Property="FontSize" Value="40" />
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="FontFamily" Value="{StaticResource OpenSansSemiBoldFont}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
 
-        <Style Selector="TextBlock">
+        <!-- Surfaces -->
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+        <Style Selector="Border.row">
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0 0 0 1" />
+            <Setter Property="Padding" Value="0 16" />
+        </Style>
+
+        <!-- Navigation -->
+        <Style Selector="TabControl.nav">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="2" />
+                </ItemsPanelTemplate>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid ColumnDefinitions="196,*">
+                        <ItemsPresenter Name="PART_ItemsPresenter" Margin="16 0 0 16"
+                                        ItemsPanel="{TemplateBinding ItemsPanel}" />
+                        <ContentPresenter Grid.Column="1" Name="PART_SelectedContentHost"
+                                          Content="{TemplateBinding SelectedContent}"
+                                          ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabControl.nav > TabItem">
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontFamily" Value="{StaticResource OpenSansFont}" />
-            <Setter Property="Margin" Value="0 10 0 5" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="item" Background="{TemplateBinding Background}" CornerRadius="6" Padding="12 10">
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Header}"
+                                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabControl.nav > TabItem:pointerover">
+            <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+        </Style>
+        <Style Selector="TabControl.nav > TabItem:selected">
+            <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         </Style>
 
-        <Style Selector="Border.Card">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="100%,100%" EndPoint="100%,0%">
-                    <GradientStop Offset="0" Color="#18181b" />
-                    <GradientStop Offset="1" Color="#242429" />
-                </LinearGradientBrush>
+        <!-- Buttons -->
+        <Style Selector="Button.action">
+            <Setter Property="Padding" Value="14 8" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.action.primary">
+            <Setter Property="Background" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="#131315" />
+            <Setter Property="FontFamily" Value="{StaticResource OpenSansSemiBoldFont}" />
+        </Style>
+        <Style Selector="Button.action.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#131315" />
+        </Style>
+        <Style Selector="Button.action.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#C9C9CF" />
+            <Setter Property="Foreground" Value="#131315" />
+        </Style>
+
+        <!-- Segments: one choice out of a few -->
+        <Style Selector="RadioButton.segment">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Padding" Value="16 10" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="border" Background="{TemplateBinding Background}" CornerRadius="6" ClipToBounds="True">
+                        <Panel>
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Padding="{TemplateBinding Padding}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Name="light" Height="3" VerticalAlignment="Bottom" Opacity="0"
+                                    Background="{TemplateBinding BorderBrush}" />
+                        </Panel>
+                    </Border>
+                </ControlTemplate>
             </Setter>
-            <Setter Property="BorderBrush" Value="#201f23" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="15" />
-            <Setter Property="Margin" Value="0 5 0 15" />
+            <Setter Property="BorderBrush" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="RadioButton.segment:pointerover">
+            <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+        </Style>
+        <Style Selector="RadioButton.segment:checked">
+            <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="RadioButton.segment:checked /template/ Border#light">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="RadioButton.segment:disabled">
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+
+        <!-- Mode buttons always show their colour, the active one at full strength -->
+        <Style Selector="RadioButton.mode">
+            <Setter Property="Padding" Value="16 16 16 18" />
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+        <Style Selector="RadioButton.mode /template/ Border#light">
+            <Setter Property="Opacity" Value="0.35" />
+            <Setter Property="Height" Value="4" />
+        </Style>
+        <Style Selector="RadioButton.mode:checked /template/ Border#light">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="RadioButton.direction:not(:checked)">
+            <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+        </Style>
+        <Style Selector="RadioButton.mode:checked material|MaterialIcon">
+            <Setter Property="Foreground" Value="{Binding $parent[RadioButton].BorderBrush}" />
         </Style>
 
         <Style Selector="Slider">
-            <Setter Property="Margin" Value="0 5" />
             <Setter Property="Minimum" Value="0" />
             <Setter Property="Maximum" Value="100" />
             <Setter Property="TickFrequency" Value="10" />
             <Setter Property="IsSnapToTickEnabled" Value="True" />
-            <Setter Property="Foreground" Value="#1B89D8" />
         </Style>
-
-        <!-- Button Styles with Gradients -->
-        <Style Selector="Button">
-            <Setter Property="FontFamily" Value="{StaticResource OpenSansSemiBoldFont}" />
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#4db5ff" />
-                    <GradientStop Offset="1" Color="#1168A6" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="Foreground" Value="#ffffff" />
-            <Setter Property="Padding" Value="12 6" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Margin" Value="0 5" />
-            <Setter Property="BorderBrush" Value="#1779c4" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style Selector="ToggleSwitch">
+            <Setter Property="OnContent" Value="" />
+            <Setter Property="OffContent" Value="" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-
-        <Style Selector="Button:pointerover">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#65c0ff" />
-                    <GradientStop Offset="1" Color="#40a1f1" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="Foreground" Value="#193052" />
-        </Style>
-
-        <Style Selector="Button:pressed">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#1c93e8" />
-                    <GradientStop Offset="1" Color="#1779c4" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#1566a3" />
-        </Style>
-
-        <Style Selector="Button:disabled">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#a0c8e8" />
-                    <GradientStop Offset="1" Color="#7aa7cc" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="Foreground" Value="#d0e0f0" />
-            <Setter Property="BorderBrush" Value="#7aa7cc" />
-        </Style>
-
-        <!-- Radio Button Styles with Gradients -->
-        <Style Selector="RadioButton">
-            <Setter Property="FontFamily" Value="{StaticResource OxaniumFont}" />
-            <Setter Property="Height" Value="100" />
-            <Setter Property="Width" Value="120" />
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#d4eeff" />
-                    <GradientStop Offset="1" Color="#c1e5fc" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="Foreground" Value="#193052" />
-            <Setter Property="BorderBrush" Value="#65bdf5" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="Padding" Value="12,6" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Bottom" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Panel>
-                        <Border Name="border"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="{TemplateBinding CornerRadius}">
-                            <ContentPresenter Name="PART_ContentPresenter"
-                                              Content="{TemplateBinding Content}"
-                                              ContentTemplate="{TemplateBinding ContentTemplate}"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              Padding="{TemplateBinding Padding}"
-                                              Foreground="{TemplateBinding Foreground}" />
-                        </Border>
-                    </Panel>
-                </ControlTemplate>
-            </Setter>
-        </Style>
-
-        <!-- Pointer over state -->
-        <Style Selector="RadioButton:pointerover /template/ Border#border">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#c1e5fc" />
-                    <GradientStop Offset="1" Color="#96d6fa" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#40a1f1" />
-        </Style>
-
-
-        <!-- Pressed state -->
-        <Style Selector="RadioButton:pressed /template/ Border#border">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#96d6fa" />
-                    <GradientStop Offset="1" Color="#65bdf5" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#40a1f1" />
-        </Style>
-
-        <!-- Selected state -->
-        <Style Selector="RadioButton:checked /template/ Border#border">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#7ac6f9" />
-                    <GradientStop Offset="1" Color="#40a1f1" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#1779c4" />
-            <Setter Property="BorderThickness" Value="3" />
-        </Style>
-
-        <!-- Selected adjustment for size -->
-        <Style Selector="RadioButton:checked">
-            <Setter Property="Width" Value="150" />
-            <Setter Property="Foreground" Value="#112139" />
-        </Style>
-
-        <!-- Selected + Pointer over state -->
-        <Style Selector="RadioButton:checked:pointerover /template/ Border#border">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#96d6fa" />
-                    <GradientStop Offset="1" Color="#65bdf5" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#1779c4" />
-        </Style>
-
-        <!-- Selected + Pressed state -->
-        <Style Selector="RadioButton:checked:pressed /template/ Border#border">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#65bdf5" />
-                    <GradientStop Offset="1" Color="#40a1f1" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#1566a3" />
-        </Style>
-
-        <!-- Disabled state -->
-        <Style Selector="RadioButton:disabled /template/ Border#border">
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Offset="0" Color="#a0c8e8" />
-                    <GradientStop Offset="1" Color="#7aa7cc" />
-                </LinearGradientBrush>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#7aa7cc" />
-        </Style>
-
-        <Style Selector="RadioButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Foreground" Value="#6d8cb0" />
+        <Style Selector="ProgressBar:horizontal">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="4" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="{StaticResource LineBrush}" />
         </Style>
     </Application.Styles>
-
-
 </Application>

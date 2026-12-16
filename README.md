@@ -42,7 +42,10 @@ Bu proje, Acer Nitro ve Predator laptoplar için geliştirilen modern Avalonia C
 | **🔌 Fiş / Pil Geçişi** | Pilde dengeli moda geçer | ✅ Pilde ECO'ya geçer, fiş takılınca `amd-pmf` ve `power-profiles-daemon`'u Acer'ın moduyla eşitler |
 | **🎛️ NitroDial (KDE Plasma 6)** | ❌ Yok | ✅ Tepsiden mod değiştirme, pil bilgisi ve uykuyu engelleme |
 | **⌨️ Fn Tuşları** | ❌ Yok | ✅ `Fn+F8` mikrofon ve ışığı, `Fn+F10` touchpad bildirimi, `Fn+F11/F12` klavye ışığı, NitroSense tuşu (`myf-linuwu` ile gelir) |
-| **Kurulum Kolaylığı** | Karışık script menüsü | ✅ İnteraktif, açıklamalı ve modüler `sudo ./install.sh` |
+| **🖥️ Arayüz** | Sabit genişlikte pencere | ✅ Yeniden tasarlandı: mod seçimi her sayfada üstte, fiziksel tuşun ışık rengiyle; dar pencereye uyar |
+| **🔁 Servis Bağlantısı** | Servis durursa uygulama kapanabilir | ✅ Bekler ve kendiliğinden yeniden bağlanır |
+| **⬆️ Güncelleme** | Release sayfasını açan düğme | ✅ Yeni sürüm çıkınca uygulama haber verir |
+| **Kurulum** | Script menüsü | ✅ Arch için tek paket (`PKGBUILD`), diğerleri için `install.sh` |
 
 ---
 
@@ -58,7 +61,7 @@ graph LR
     D --> A
 ```
 
-Modlar yalnızca güç sınırını belirler. Fanlar her modda otomatiktir. İsterseniz arayüzden elle de ayarlayabilirsiniz; mod tuşu ve NitroDial fanları yeniden otomatiğe alır.
+Modlar yalnızca güç sınırını belirler. Fanlar her modda otomatiktir. İsterseniz arayüzden elle de ayarlayabilirsiniz; mod değişince fanlar yeniden otomatiğe döner.
 
 ### 🔋 Pildeyken:
 - 🟢 **ECO Modu (`low-power`)** ⮀ 🟠 **Dengeli Mod (`balanced`)**
@@ -67,13 +70,30 @@ Modlar yalnızca güç sınırını belirler. Fanlar her modda otomatiktir. İst
 
 ## 🛠️ Kurulum Rehberi
 
-### Gereksinimler:
-* [.NET 9.0 SDK](https://dotnet.microsoft.com/download) (`dotnet-sdk-9.0` veya `dotnet-runtime-9.0`)
-* `python3`, `python-evdev`, `systemd`, `libnotify`
-* [myf-linuwu](https://github.com/bymayfe/myf-linuwu) çekirdek sürücüsü
-* NitroDial için KDE Plasma 6
+### Arch Linux, CachyOS ve türevleri (önerilen)
 
-### Tek Komutla Kurulum:
+Sürücü, tuş ayarları, servis, uygulama ve NitroDial tek pakette gelir. Önce kullandığınız çekirdeğin `headers` paketini kurun (ör. `linux-headers` veya `linux-cachyos-headers`).
+
+```bash
+git clone https://github.com/bymayfe/myf-damx.git
+cd myf-damx/packaging
+makepkg -si
+```
+
+Kurulumdan sonra bilgisayarı yeniden başlatın. Paket, AUR'daki `div-acer-manager-max`'ın yerine geçer; `pacman` onu kaldırmak için onay ister. Daha önce `install.sh` ile kurduysanız önce `sudo ./uninstall.sh` çalıştırın.
+
+**Güncelleme:** Uygulama açılırken GitHub'a yeni sürüm olup olmadığını sorar ve varsa haber verir. Güncellemek için:
+
+```bash
+cd myf-damx && git pull && cd packaging && makepkg -si
+```
+
+**Kaldırma:** `sudo pacman -R myf-damx`
+
+### Diğer dağıtımlar
+
+Gereksinimler: [.NET 9.0 SDK](https://dotnet.microsoft.com/download), `python3`, `python-evdev`, `systemd`, `libnotify`, [myf-linuwu](https://github.com/bymayfe/myf-linuwu) çekirdek sürücüsü ve NitroDial için KDE Plasma 6.
+
 ```bash
 git clone https://github.com/bymayfe/myf-damx.git
 cd myf-damx
@@ -81,16 +101,11 @@ chmod +x install.sh uninstall.sh
 sudo ./install.sh
 ```
 
-> Fn tuş eşlemeleri ve mikrofon ışığı `myf-linuwu` ile kurulur. Kurulum betiği sürücü yüklü değilse onu indirip kurmayı önerir. Sürücünün eski bir sürümü zaten yüklüyse `myf-linuwu`'yu ayrıca güncelleyin.
+Fn tuş eşlemeleri ve mikrofon ışığı `myf-linuwu` ile kurulur. Kurulum betiği sürücü yüklü değilse onu indirip kurmayı önerir. Sürücünün eski bir sürümü zaten yüklüyse `myf-linuwu`'yu ayrıca güncelleyin. Kaldırmak için `sudo ./uninstall.sh` çalıştırın.
 
 ### Programı Çalıştırma:
 ```bash
 damx
-```
-
-### Kaldırma (Uninstall):
-```bash
-sudo ./uninstall.sh
 ```
 
 ---
@@ -98,13 +113,13 @@ sudo ./uninstall.sh
 ## 📸 Ekran Görüntüleri
 
 <p align="center">
-  <img src="assets/screenshots/power_performance.png" alt="Power & Performance" width="85%">
+  <img src="assets/screenshots/overview.png" alt="Overview page" width="85%">
+</p>
+<p align="center">
+  <img src="assets/screenshots/fans.png" alt="Fans page" width="85%">
 </p>
 <p align="center">
   <img src="assets/screenshots/nitrodial.png" alt="NitroDial widget (sample data)" width="45%">
-</p>
-<p align="center">
-  <img src="assets/screenshots/dashboard.png" alt="Live Dashboard & Temperature Monitoring" width="85%">
 </p>
 
 ---

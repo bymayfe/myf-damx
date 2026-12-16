@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Avalonia;
@@ -11,13 +12,14 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Material.Icons;
+using Material.Icons.Avalonia;
 using MsBox.Avalonia;
 
 namespace DivAcerManagerMax;
 
 public partial class MainWindow : Window, INotifyPropertyChanged
 {
-    private const string ProjectVersion = "1.0.2";
     private const string DefaultEffectColor = "#0078D7";
     private const string DefaultZone1Color = "#4287f5";
     private const string DefaultZone2Color = "#ff5733";
@@ -44,10 +46,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // UI Controls (will be bound via NameScope)
     private Button _applyKeyboardColorsButton;
     private RadioButton _autoFanSpeedRadioButton;
-    private CheckBox _backlightTimeoutCheckBox;
+    private ToggleSwitch _backlightTimeoutCheckBox;
     private RadioButton _balancedProfileButton;
-    private CheckBox _batteryLimitCheckBox;
-    private CheckBox _bootAnimAndSoundCheckBox;
+    private ToggleSwitch _batteryLimitCheckBox;
+    private ToggleSwitch _bootAnimAndSoundCheckBox;
     private TextBlock _calibrationStatusTextBlock;
     public DAMXClient _client;
     private Slider _cpuFanSlider;
@@ -57,7 +59,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private TextBlock _daemonVersionText;
     private TextBlock _driverVersionText;
     private Slider _gpuFanSlider;
-    private int _gpuFanSpeed = 70;
+    private int _gpuFanSpeed = 50;
     private TextBlock _gpuFanTextBlock;
     private TextBlock _guiVersionTextBlock;
     private bool _isCalibrating;
@@ -68,7 +70,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private Slider _keyBrightnessSlider;
     private TextBlock _keyBrightnessText;
     private TextBlock _laptopTypeText;
-    private CheckBox _lcdOverrideCheckBox;
+    private ToggleSwitch _lcdOverrideCheckBox;
     private RadioButton _leftToRightRadioButton;
     private ColorPicker _lightEffectColorPicker;
     private Button _lightingEffectsApplyButton;
@@ -100,7 +102,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private DispatcherTimer? _syncTimer;
     private bool _isPolling = false;
     private bool _isInitialized = false;
-    private bool _isUpdatingUI = false;
+    private Border _updateBanner;
+    private TextBlock _updateText;
+    private TextBlock _updateStatusText;
+    private TextBlock _powerSourceText;
+    private MaterialIcon _powerSourceIcon;
 
     public MainWindow()
     {
@@ -111,6 +117,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         BindControls();
         AttachEventHandlers();
         InitializeAsync();
+        _ = CheckForUpdatesAsync(false);
 
         _syncTimer = new DispatcherTimer
         {
@@ -120,6 +127,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _syncTimer.Start();
 
         Closing += (_, _) => _syncTimer?.Stop();
+
+        // A command can fail at any time if the daemon stops. Wait for it instead of crashing.
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            if (e.Exception is not (InvalidOperationException { Message: DAMXClient.NotConnectedMessage }
+                or IOException or SocketException)) return;
+            e.Handled = true;
+            SetConnected(false);
+        };
     }
 
     public bool IsCalibrating
@@ -159,7 +175,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _startCalibrationButton = nameScope.Find<Button>("StartCalibrationButton");
         _stopCalibrationButton = nameScope.Find<Button>("StopCalibrationButton");
         _calibrationStatusTextBlock = nameScope.Find<TextBlock>("CalibrationStatusTextBlock");
-        _batteryLimitCheckBox = nameScope.Find<CheckBox>("BatteryLimitCheckBox");
+        _batteryLimitCheckBox = nameScope.Find<ToggleSwitch>("BatteryLimitCheckBox");
 
         // USB charging controls
         _usbChargingComboBox = nameScope.Find<ComboBox>("UsbChargingComboBox");
@@ -183,9 +199,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _lightingEffectsApplyButton = nameScope.Find<Button>("LightingEffectsApplyButton");
 
         // System settings controls
-        _backlightTimeoutCheckBox = nameScope.Find<CheckBox>("BacklightTimeoutCheckBox");
-        _lcdOverrideCheckBox = nameScope.Find<CheckBox>("LcdOverrideCheckBox");
-        _bootAnimAndSoundCheckBox = nameScope.Find<CheckBox>("BootAnimAndSoundCheckBox");
+        _backlightTimeoutCheckBox = nameScope.Find<ToggleSwitch>("BacklightTimeoutCheckBox");
+        _lcdOverrideCheckBox = nameScope.Find<ToggleSwitch>("LcdOverrideCheckBox");
+        _bootAnimAndSoundCheckBox = nameScope.Find<ToggleSwitch>("BootAnimAndSoundCheckBox");
 
         // Info Texts
         _thermalProfileInfoText = nameScope.Find<TextBlock>("ThermalProfileInfoText");
@@ -199,7 +215,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // Set initial GUI version
         if (_guiVersionTextBlock != null)
-            _guiVersionTextBlock.Text = $"v{ProjectVersion}";
+            _guiVersionTextBlock.Text = $"v{UpdateChecker.Current}";
+
+        _updateBanner = nameScope.Find<Border>("UpdateBanner");
+        _updateText = nameScope.Find<TextBlock>("UpdateText");
+        _updateStatusText = nameScope.Find<TextBlock>("UpdateStatusText");
+        _powerSourceText = nameScope.Find<TextBlock>("PowerSourceText");
+        _powerSourceIcon = nameScope.Find<MaterialIcon>("PowerSourceIcon");
     }
 
     private void AttachEventHandlers()
@@ -323,6 +345,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void UpdateUIBasedOnPowerSource()
     {
+        var pluggedIn = _powerToggleSwitch?.IsChecked ?? false;
+        SetText(_powerSourceText, pluggedIn ? "Plugged in" : "On battery");
+        if (_powerSourceIcon != null)
+            _powerSourceIcon.Kind = pluggedIn ? MaterialIconKind.PowerPlugOutline : MaterialIconKind.BatteryOutline;
         UpdateProfileButtons();
     }
 
@@ -330,41 +356,32 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         try
         {
-            _isConnected = await _client.ConnectAsync();
-            if (_isConnected)
+            if (await _client.ConnectAsync())
             {
-                _daemonErrorGrid.IsVisible = false;
                 await LoadSettingsAsync();
                 _isInitialized = true;
-            }
-            else
-            {
-                await ShowMessageBox(
-                    "Error Connecting to Daemon",
-                    "Failed to connect to DAMX daemon. The Daemon may be initializing please wait.");
-                _daemonErrorGrid.IsVisible = true;
+                SetConnected(true);
+                return;
             }
         }
         catch (Exception ex)
         {
-            await ShowMessageBox("Error while initializing", $"Error initializing: {ex.Message}");
-            _daemonErrorGrid.IsVisible = true;
+            Console.WriteLine($"Error initializing: {ex.Message}");
         }
+
+        SetConnected(false);
+    }
+
+    private void SetConnected(bool connected)
+    {
+        _isConnected = connected;
+        if (_daemonErrorGrid != null) _daemonErrorGrid.IsVisible = !connected;
     }
 
     private async Task LoadSettingsAsync()
     {
-        try
-        {
-            _settings = await _client.GetAllSettingsAsync() ?? new DAMXSettings();
-            ApplySettingsToUI();
-        }
-        catch (Exception ex)
-        {
-            await ShowMessageBox("Error while loading settings", $"Error loading settings: {ex.Message}");
-            _settings = new DAMXSettings();
-            ApplySettingsToUI();
-        }
+        _settings = await _client.GetAllSettingsAsync() ?? new DAMXSettings();
+        ApplySettingsToUI();
     }
 
     private void UpdateProfileButtons()
@@ -378,21 +395,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     "low-power",
                     (_lowPowerProfileButton,
-                        "Prioritizes energy efficiency, reduces performance to extend battery life.", true, false)
+                        "Lowest power use, for the longest battery life.", true, false)
                 },
-                { "quiet", (_quietProfileButton, "Minimizes noise, prioritizes low power and cooling.", false, true) },
+                { "quiet", (_quietProfileButton, "Low power limit, for silent work.", false, true) },
                 {
                     "balanced",
-                    (_balancedProfileButton, "Optimal mix of performance and noise for everyday tasks.", true, true)
+                    (_balancedProfileButton, "Everyday use.", true, true)
                 },
                 {
                     "balanced-performance",
-                    (_performanceProfileButton, "Maximizes speed for demanding workloads, higher fan noise", false,
+                    (_performanceProfileButton, "High power limit, for games.", false,
                         true)
                 },
                 {
                     "performance",
-                    (_turboProfileButton, "Unleashes peak power for extreme tasks, loudest fans.", false, true)
+                    (_turboProfileButton, "Highest power limit, for long heavy loads.", false, true)
                 }
             };
 
@@ -431,6 +448,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         foreach (var config in profileConfigs.Values)
             if (config.button != null)
                 config.button.IsChecked = (config.button == targetButton);
+
+        // Quiet mode keeps the fans on the automatic curve
+        var fansAdjustable = targetButton != _quietProfileButton || AppState.DevMode;
+        SetEnabled(_manualFanSpeedRadioButton, fansAdjustable);
+        SetEnabled(_maxFanSpeedRadioButton, fansAdjustable);
     }
 
     private void ApplySettingsToUI()
@@ -444,7 +466,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         IsCalibrating = isCalibrating;
         SetEnabled(_startCalibrationButton, !isCalibrating);
         SetEnabled(_stopCalibrationButton, isCalibrating);
-        SetText(_calibrationStatusTextBlock, isCalibrating ? "Status: Calibrating" : "Status: Not calibrating");
+        SetText(_calibrationStatusTextBlock, isCalibrating ? "Running" : "Not running");
 
         SetCheckBox(_bootAnimAndSoundCheckBox, IsEnabledSetting(_settings.BootAnimationSound));
         SetCheckBox(_lcdOverrideCheckBox, IsEnabledSetting(_settings.LcdOverride));
@@ -452,23 +474,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_usbChargingComboBox != null)
             _usbChargingComboBox.SelectedIndex = GetUsbChargingIndex(_settings.UsbCharging);
 
-        var cpuSpeed = ApplyFanSpeed(_settings.FanSpeed?.Cpu, ref _cpuFanSpeed, _cpuFanSlider, _cpuFanTextBlock);
-        var gpuSpeed = ApplyFanSpeed(_settings.FanSpeed?.Gpu, ref _gpuFanSpeed, _gpuFanSlider, _gpuFanTextBlock);
-
-        var isAutoMode = cpuSpeed == 0 && gpuSpeed == 0;
-        var isMaxMode = cpuSpeed == 100 && gpuSpeed == 100;
-        var isManualMode = !isAutoMode && !isMaxMode;
-
-        _isManualFanControl = isManualMode;
-
-        if (_autoFanSpeedRadioButton != null)
-            _autoFanSpeedRadioButton.IsChecked = isAutoMode;
-
-        if (_maxFanSpeedRadioButton != null)
-            _maxFanSpeedRadioButton.IsChecked = isMaxMode;
-
-        if (_manualFanSpeedRadioButton != null)
-            _manualFanSpeedRadioButton.IsChecked = isManualMode;
+        ApplyFanSettings();
 
         ApplyKeyboardSettings();
 
@@ -499,23 +505,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
     }
 
-    private static int ApplyFanSpeed(
-        string? value,
-        ref int backingField,
-        Slider? slider,
-        TextBlock? textBlock)
+    private void ApplyFanSettings()
     {
-        if (!int.TryParse(value ?? "0", out var speed))
-            return 0;
+        int.TryParse(_settings.FanSpeed?.Cpu, out var cpu);
+        int.TryParse(_settings.FanSpeed?.Gpu, out var gpu);
 
-        backingField = speed;
+        var isAutoMode = cpu == 0 && gpu == 0;
+        var isMaxMode = cpu == 100 && gpu == 100;
+        _isManualFanControl = !isAutoMode && !isMaxMode;
 
-        if (slider != null)
-            slider.Value = speed;
+        // Keep the last manual speeds on the sliders while another mode is active
+        if (_isManualFanControl)
+        {
+            if (_cpuFanSlider != null) _cpuFanSlider.Value = cpu;
+            if (_gpuFanSlider != null) _gpuFanSlider.Value = gpu;
+        }
 
-        SetText(textBlock, FormatFanSpeed(speed));
-
-        return speed;
+        SetRadioButton(_autoFanSpeedRadioButton, isAutoMode);
+        SetRadioButton(_maxFanSpeedRadioButton, isMaxMode);
+        SetRadioButton(_manualFanSpeedRadioButton, _isManualFanControl);
     }
 
     private static string FormatFanSpeed(int speed)
@@ -523,7 +531,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return speed == 0 ? "Auto" : $"{speed}%";
     }
 
-    private static void SetCheckBox(CheckBox? checkBox, bool value)
+    private static void SetCheckBox(ToggleSwitch? checkBox, bool value)
     {
         if (checkBox != null)
             checkBox.IsChecked = value;
@@ -639,44 +647,71 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         await box.ShowWindowDialogAsync(this);
     }
 
-    public void DeveloperMode_OnClick(object? sender, RoutedEventArgs e)
-    {
-        EnableDevMode(true);
-    }
-
     public void EnableDevMode(bool toEnable)
     {
         AppState.DevMode = toEnable;
         if (_powerToggleSwitch != null)
-            _powerToggleSwitch.IsHitTestVisible = toEnable;
+            _powerToggleSwitch.IsVisible = toEnable;
         ApplySettingsToUI();
     }
 
-    private void RetryConnectionButton_OnClick(object? sender, RoutedEventArgs e)
+    private async void UpdatesButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        InitializeAsync();
+        await CheckForUpdatesAsync(true);
     }
 
-    private void UpdatesButton_OnClick(object? sender, RoutedEventArgs e)
+    private async Task CheckForUpdatesAsync(bool askedByUser)
     {
-        Process.Start(new ProcessStartInfo("xdg-open", "https://github.com/PXDiv/Div-Acer-Manager-Max/releases")
-            { UseShellExecute = true });
+        if (askedByUser) SetText(_updateStatusText, "Checking…");
+        try
+        {
+            var newer = await UpdateChecker.FindNewerAsync();
+            if (newer != null)
+            {
+                SetText(_updateText, $"Version {newer} is available. You have {UpdateChecker.Current}.");
+                if (_updateBanner != null) _updateBanner.IsVisible = true;
+                SetText(_updateStatusText, $"Version {newer} is available.");
+            }
+            else if (askedByUser)
+            {
+                SetText(_updateStatusText, "You have the latest version.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Update check failed: {ex.Message}");
+            if (askedByUser) SetText(_updateStatusText, "Could not reach GitHub. Check your connection and try again.");
+        }
     }
 
-    private void StarProject_OnClick(object? sender, RoutedEventArgs e)
+    private void OpenRelease_OnClick(object? sender, RoutedEventArgs e)
     {
-        Process.Start(new ProcessStartInfo("xdg-open", "https://github.com/PXDiv/Div-Acer-Manager-Max/")
-            { UseShellExecute = true });
+        OpenUrl(UpdateChecker.ReleasesUrl);
+    }
+
+    private void DismissUpdate_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_updateBanner != null) _updateBanner.IsVisible = false;
+    }
+
+    private void ProjectPage_OnClick(object? sender, RoutedEventArgs e)
+    {
+        OpenUrl(UpdateChecker.ProjectUrl);
     }
 
     private void IssuePageButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        Process.Start(new ProcessStartInfo("xdg-open", "https://github.com/PXDiv/Div-Acer-Manager-Max/issues")
-            { UseShellExecute = true });
+        OpenUrl(UpdateChecker.ProjectUrl + "/issues");
+    }
+
+    private static void OpenUrl(string url)
+    {
+        Process.Start(new ProcessStartInfo("xdg-open", url) { UseShellExecute = false });
     }
 
     private void InternalsMangerWindow_OnClick(object? sender, RoutedEventArgs e)
     {
+        if (_settings == null) return;
         var internalsManagerWindow = new InternalsManager(this);
         internalsManagerWindow.ShowDialog(this);
     }
@@ -684,23 +719,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void SyncTimer_Tick(object? sender, EventArgs e)
     {
-        if (!_isConnected || !_isInitialized || _isPolling) return;
+        if (_isPolling) return;
         _isPolling = true;
         try
         {
-            var newSettings = await _client.GetAllSettingsAsync();
-            if (newSettings?.ThermalProfile?.Current != null &&
-                !string.IsNullOrEmpty(newSettings.ThermalProfile.Current) &&
-                (_settings?.ThermalProfile?.Current == null ||
-                 !string.Equals(newSettings.ThermalProfile.Current, _settings.ThermalProfile.Current, StringComparison.OrdinalIgnoreCase)))
+            if (!_isConnected || !_isInitialized)
             {
-                _settings = newSettings;
-                await Dispatcher.UIThread.InvokeAsync(UpdateProfileButtons);
+                if (!await _client.ConnectAsync()) return;
+                await LoadSettingsAsync();
+                _isInitialized = true;
+                SetConnected(true);
+                return;
             }
+
+            // Pick up changes made with the mode key or the widget
+            var old = _settings;
+            var current = await _client.GetAllSettingsAsync();
+            if (current?.ThermalProfile == null || !ReferenceEquals(old, _settings)) return;
+
+            var profileChanged = current.ThermalProfile.Current != old.ThermalProfile?.Current;
+            var fansChanged = current.FanSpeed?.Cpu != old.FanSpeed?.Cpu || current.FanSpeed?.Gpu != old.FanSpeed?.Gpu;
+            _settings = current;
+            if (profileChanged) UpdateProfileButtons();
+            if (profileChanged || fansChanged) ApplyFanSettings();
         }
-        catch
+        catch (Exception ex)
         {
-            // Silently retry on next tick
+            Console.WriteLine($"Lost the daemon: {ex.Message}");
+            SetConnected(false);
         }
         finally
         {
@@ -716,45 +762,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             "LowPowerProfileButton" => "low-power",
             "QuietProfileButton" => "quiet",
-            "BalancedProfileButton" => "balanced",
             "PerformanceProfileButton" => "balanced-performance",
             "TurboProfileButton" => "performance",
             _ => "balanced"
         };
 
+        // Same as the mode key: a new mode always starts with automatic fans
         await _client.SetThermalProfileAsync(profile);
-
-        if (profile == "quiet")
-        {
-            await _client.SetFanSpeedAsync(0, 0);
-            _isManualFanControl = false;
-            if (!AppState.DevMode)
-            {
-                if (_manualFanSpeedRadioButton != null) _manualFanSpeedRadioButton.IsChecked = false;
-                if (_autoFanSpeedRadioButton != null) _autoFanSpeedRadioButton.IsChecked = true;
-                if (_manualFanSpeedRadioButton != null) _manualFanSpeedRadioButton.IsEnabled = false;
-                if (_maxFanSpeedRadioButton != null) _maxFanSpeedRadioButton.IsEnabled = false;
-            }
-
-            if (_thermalProfileInfoText != null)
-                _thermalProfileInfoText.Text = "Minimizes noise, prioritizes low power and cooling.";
-        }
-        else
-        {
-            if (_maxFanSpeedRadioButton != null) _maxFanSpeedRadioButton.IsEnabled = true;
-            if (_manualFanSpeedRadioButton != null) _manualFanSpeedRadioButton.IsEnabled = true;
-            if (_thermalProfileInfoText != null)
-                _thermalProfileInfoText.Text = profile switch
-                {
-                    "low-power" => "Prioritizes energy efficiency, reduces performance to extend battery life.",
-                    "balanced" => "Optimal mix of performance and noise for everyday tasks.",
-                    "balanced-performance" => "Maximizes speed for demanding workloads, higher fan noise.",
-                    "performance" => "Unleashes peak power for extreme tasks, loudest fans.",
-                    _ => _thermalProfileInfoText.Text
-                };
-        }
-
-        await Task.Delay(1000);
+        await _client.SetFanSpeedAsync(0, 0);
         await LoadSettingsAsync();
     }
 
@@ -771,7 +786,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _cpuFanSpeed = Convert.ToInt32(e.NewValue);
             if (_cpuFanTextBlock != null)
-                _cpuFanTextBlock.Text = _cpuFanSpeed == 0 ? "Auto" : $"{_cpuFanSpeed}%";
+                _cpuFanTextBlock.Text = FormatFanSpeed(_cpuFanSpeed);
         }
     }
 
@@ -781,7 +796,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _gpuFanSpeed = Convert.ToInt32(e.NewValue);
             if (_gpuFanTextBlock != null)
-                _gpuFanTextBlock.Text = _gpuFanSpeed == 0 ? "Auto" : $"{_gpuFanSpeed}%";
+                _gpuFanTextBlock.Text = FormatFanSpeed(_gpuFanSpeed);
         }
     }
 
@@ -857,7 +872,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             await _client.SetBatteryCalibrationAsync(true);
             if (_startCalibrationButton != null) _startCalibrationButton.IsEnabled = false;
             if (_stopCalibrationButton != null) _stopCalibrationButton.IsEnabled = true;
-            if (_calibrationStatusTextBlock != null) _calibrationStatusTextBlock.Text = "Status: Calibrating";
+            if (_calibrationStatusTextBlock != null) _calibrationStatusTextBlock.Text = "Running";
         }
     }
 
@@ -868,13 +883,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             await _client.SetBatteryCalibrationAsync(false);
             if (_startCalibrationButton != null) _startCalibrationButton.IsEnabled = true;
             if (_stopCalibrationButton != null) _stopCalibrationButton.IsEnabled = false;
-            if (_calibrationStatusTextBlock != null) _calibrationStatusTextBlock.Text = "Status: Not calibrating";
+            if (_calibrationStatusTextBlock != null) _calibrationStatusTextBlock.Text = "Not running";
         }
     }
 
     private async void BatteryLimitCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        if (_isConnected && sender is CheckBox checkBox)
+        if (_isConnected && sender is ToggleSwitch checkBox)
             await _client.SetBatteryLimiterAsync(checkBox.IsChecked ?? false);
     }
 
@@ -949,25 +964,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void BacklightTimeoutCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        if (_isConnected && sender is CheckBox checkBox)
+        if (_isConnected && sender is ToggleSwitch checkBox)
             await _client.SetBacklightTimeoutAsync(checkBox.IsChecked ?? false);
     }
 
     private async void LcdOverrideCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        if (_isConnected && sender is CheckBox checkBox)
+        if (_isConnected && sender is ToggleSwitch checkBox)
             await _client.SetLcdOverrideAsync(checkBox.IsChecked ?? false);
     }
 
     private async void BootSoundCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        if (_isConnected && sender is CheckBox checkBox)
+        if (_isConnected && sender is ToggleSwitch checkBox)
             await _client.SetBootAnimationSoundAsync(checkBox.IsChecked ?? false);
     }
 
     private async void UsbChargingComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_isConnected && _usbChargingComboBox != null)
+        if (_isConnected && _settings != null && _usbChargingComboBox != null)
         {
             var level = _usbChargingComboBox.SelectedIndex switch
             {
@@ -976,6 +991,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 3 => 30,
                 _ => 0
             };
+            // Also raised while loading the settings; only send what the user changed
+            if (_usbChargingComboBox.SelectedIndex == GetUsbChargingIndex(_settings.UsbCharging)) return;
+            _settings.UsbCharging = level.ToString();
             await _client.SetUsbChargingAsync(level);
         }
     }
