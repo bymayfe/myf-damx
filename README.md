@@ -90,6 +90,14 @@ makepkg -si
 
 Kurulumdan sonra bilgisayarı yeniden başlatın. Paket, AUR'daki `div-acer-manager-max`'ın yerine geçer; `pacman` onu kaldırmak için onay ister. Daha önce `install.sh` ile kurduysanız önce `sudo ./uninstall.sh` çalıştırın.
 
+**İsteğe bağlı:** NitroDial'da kablosuz oyuncu kulaklığının ve Razer mouse/klavyenin pilini görmek için:
+
+```bash
+sudo pacman -S --needed headsetcontrol      # kulaklık
+sudo pacman -S --needed openrazer-daemon    # Razer mouse ve klavye
+sudo gpasswd -a "$USER" openrazer           # OpenRazer için; sonra yeniden başlatın
+```
+
 **Güncelleme:** Uygulama açılırken GitHub'a yeni sürüm olup olmadığını sorar ve varsa haber verir. Güncellemek için:
 
 ```bash
@@ -109,7 +117,7 @@ chmod +x install.sh uninstall.sh
 sudo ./install.sh
 ```
 
-Fn tuş eşlemeleri ve mikrofon ışığı `myf-linuwu` ile kurulur. Kurulum betiği sürücü yüklü değilse onu indirip kurmayı önerir. Sürücünün eski bir sürümü zaten yüklüyse `myf-linuwu`'yu ayrıca güncelleyin. Kaldırmak için `sudo ./uninstall.sh` çalıştırın.
+Fn tuş eşlemeleri ve mikrofon ışığı `myf-linuwu` ile kurulur. Kurulum betiği sürücü yüklü değilse onu indirip kurmayı önerir. Kulaklık pili için `headsetcontrol`, bağlı bir Razer cihazı varsa OpenRazer kurulsun mu diye de sorar. Sürücünün eski bir sürümü zaten yüklüyse `myf-linuwu`'yu ayrıca güncelleyin. Kaldırmak için `sudo ./uninstall.sh` çalıştırın.
 
 ### Programı Çalıştırma:
 ```bash

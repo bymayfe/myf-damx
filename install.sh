@@ -36,6 +36,27 @@ ask_user() {
   done
 }
 
+# Install the first of the given packages that the distribution offers
+install_package() {
+  local package
+  for package in "$@"; do
+    if command -v pacman >/dev/null; then
+      pacman -S --needed --noconfirm "$package" && return 0
+    elif command -v dnf >/dev/null; then
+      dnf install -y "$package" && return 0
+    elif command -v apt-get >/dev/null; then
+      apt-get install -y "$package" && return 0
+    elif command -v zypper >/dev/null; then
+      zypper --non-interactive install "$package" && return 0
+    fi
+  done
+  return 1
+}
+
+razer_connected() {
+  grep -qsix 1532 /sys/bus/usb/devices/*/idVendor
+}
+
 echo "=================================================================="
 echo "  🎮 myf-damx - Div Acer Manager Max Modular Installer"
 echo "  Author: @bymayfe | License: GPL-3.0"
@@ -120,6 +141,27 @@ if ! ask_user "👉 Install the NitroDial widget (KDE Plasma 6 only)?" "Y"; then
 fi
 echo ""
 
+# Optional tools for batteries that Linux does not report by itself
+INSTALL_HEADSETCONTROL=false
+INSTALL_OPENRAZER=false
+if [ "$INSTALL_WIDGET" = true ]; then
+  if ! command -v headsetcontrol >/dev/null; then
+    echo "   ℹ️  'headsetcontrol' lets NitroDial show the battery of wireless USB gaming headsets."
+    if ask_user "👉 Install headsetcontrol?" "Y"; then
+      INSTALL_HEADSETCONTROL=true
+    fi
+    echo ""
+  fi
+  if razer_connected && ! command -v openrazer-daemon >/dev/null; then
+    echo "   ℹ️  A Razer device is connected. 'OpenRazer' lets NitroDial show the battery of Razer"
+    echo "       mice and keyboards. It also installs a kernel driver (DKMS)."
+    if ask_user "👉 Install OpenRazer?" "Y"; then
+      INSTALL_OPENRAZER=true
+    fi
+    echo ""
+  fi
+fi
+
 echo "=================================================================="
 echo "🚀 Proceeding with installation..."
 echo "=================================================================="
@@ -187,6 +229,34 @@ if [ "$INSTALL_WIDGET" = true ]; then
       echo "⚠️ Could not install the NitroDial widget."
     fi
     rm -rf "$WIDGET_TMP"
+  fi
+fi
+
+if [ "$INSTALL_HEADSETCONTROL" = true ]; then
+  echo "🎧 Installing headsetcontrol..."
+  if install_package headsetcontrol; then
+    # Apply its access rules to a headset that is already plugged in
+    udevadm control --reload-rules || true
+    udevadm trigger --subsystem-match=hidraw || true
+    echo "✓ headsetcontrol installed. Test it with: headsetcontrol -b"
+  else
+    echo "⚠️ Could not install headsetcontrol. See https://github.com/Sapd/HeadsetControl"
+  fi
+fi
+
+if [ "$INSTALL_OPENRAZER" = true ]; then
+  echo "🖱️ Installing OpenRazer..."
+  if install_package openrazer-daemon openrazer-meta; then
+    # The group name depends on the distribution
+    for group in openrazer plugdev; do
+      if [ -n "${SUDO_USER:-}" ] && getent group "$group" >/dev/null; then
+        usermod -aG "$group" "$SUDO_USER"
+        break
+      fi
+    done
+    echo "✓ OpenRazer installed. Reboot to load its driver."
+  else
+    echo "⚠️ Could not install OpenRazer. See https://openrazer.github.io/#download"
   fi
 fi
 

@@ -29,6 +29,9 @@ PlasmoidItem {
     property real current: 0
     property string error: ""
     property bool busy: false
+    // Batteries Plasma does not know about: [{ name, type, percent, charging }]
+    property var extraDevices: []
+    property real devicesReadAt: 0
     // Mode picked by scrolling, shown at once but applied only when scrolling stops
     property string pendingKey: ""
 
@@ -100,6 +103,14 @@ PlasmoidItem {
     function refresh() {
         runner.connectSource(script + (expanded ? " status full" : " status"));
     }
+    // Each read makes the headset's dongle switch modes for a moment, so do it rarely
+    function refreshDevices() {
+        if (Date.now() - devicesReadAt < 30000) {
+            return;
+        }
+        devicesReadAt = Date.now();
+        runner.connectSource(script + " devices");
+    }
     function setMode(key) {
         if (busy || key === profile) {
             return;
@@ -156,8 +167,16 @@ PlasmoidItem {
     switchWidth: Kirigami.Units.gridUnit * 10
     switchHeight: Kirigami.Units.gridUnit * 10
 
-    onExpandedChanged: refresh()
-    Component.onCompleted: refresh()
+    onExpandedChanged: {
+        refresh();
+        if (root.expanded) {
+            refreshDevices();
+        }
+    }
+    Component.onCompleted: {
+        refresh();
+        refreshDevices();
+    }
 
     Loader {
         id: kdeLoader
@@ -169,6 +188,13 @@ PlasmoidItem {
         running: true
         repeat: true
         onTriggered: root.refresh()
+    }
+
+    Timer {
+        interval: 120000
+        running: true
+        repeat: true
+        onTriggered: root.refreshDevices()
     }
 
     Timer {
@@ -201,6 +227,15 @@ PlasmoidItem {
                 }
                 root.error = failed ? (data.stderr.trim() || "Could not change the mode") : "";
                 root.refresh();
+                return;
+            }
+            if (source.endsWith(" devices")) {
+                try {
+                    root.extraDevices = JSON.parse(data.stdout);
+                } catch (e) {
+                    root.extraDevices = [];
+                    console.warn("NitroDial: bad device status", data.stdout);
+                }
                 return;
             }
             if (failed) {
@@ -237,6 +272,44 @@ PlasmoidItem {
         PlasmaComponents.Label {
             font: Kirigami.Theme.smallFont
             text: parent.value
+        }
+    }
+
+    component DeviceRow: RowLayout {
+        id: deviceRow
+
+        property string icon
+        property string name
+        property int percent: -1
+
+        width: parent?.width ?? 0
+        spacing: Kirigami.Units.gridUnit
+
+        Kirigami.Icon {
+            implicitWidth: Kirigami.Units.iconSizes.medium
+            implicitHeight: implicitWidth
+            source: deviceRow.icon
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            RowLayout {
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: deviceRow.name
+                }
+                PlasmaComponents.Label {
+                    text: (deviceRow.percent >= 0 ? deviceRow.percent : "–") + "%"
+                }
+            }
+            PlasmaComponents.ProgressBar {
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                value: Math.max(0, deviceRow.percent)
+            }
         }
     }
 
@@ -404,40 +477,26 @@ PlasmoidItem {
                 Repeater {
                     model: root.kde?.batteryModel ?? null
 
-                    RowLayout {
-                        id: device
+                    DeviceRow {
                         required property var model
 
                         visible: !model.IsPowerSupply
-                        width: parent?.width ?? 0
-                        spacing: Kirigami.Units.gridUnit
+                        icon: ({ Mouse: "input-mouse", Keyboard: "input-keyboard", Headphone: "audio-headphones", Headset: "audio-headset", Phone: "smartphone", GamingInput: "input-gamepad", Bluetooth: "bluetooth" })[model.Type] ?? "battery-symbolic"
+                        name: model.PrettyName ?? ""
+                        percent: model.Percent ?? -1
+                    }
+                }
+                Repeater {
+                    // The count, not the list: rows then stay in place when only a level changes
+                    model: root.extraDevices.length
 
-                        Kirigami.Icon {
-                            implicitWidth: Kirigami.Units.iconSizes.medium
-                            implicitHeight: implicitWidth
-                            source: ({ Mouse: "input-mouse", Keyboard: "input-keyboard", Headphone: "audio-headphones", Headset: "audio-headset", Phone: "smartphone", GamingInput: "input-gamepad", Bluetooth: "bluetooth" })[device.model.Type] ?? "battery-symbolic"
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: Kirigami.Units.smallSpacing
+                    DeviceRow {
+                        required property int index
+                        readonly property var device: root.extraDevices[index] ?? null
 
-                            RowLayout {
-                                PlasmaComponents.Label {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    text: device.model.PrettyName ?? ""
-                                }
-                                PlasmaComponents.Label {
-                                    text: (device.model.Percent ?? "–") + "%"
-                                }
-                            }
-                            PlasmaComponents.ProgressBar {
-                                Layout.fillWidth: true
-                                from: 0
-                                to: 100
-                                value: device.model.Percent ?? 0
-                            }
-                        }
+                        icon: ({ mouse: "input-mouse", keyboard: "input-keyboard", keypad: "input-keyboard", headset: "audio-headset" })[device?.type] ?? "battery-symbolic"
+                        name: (device?.name ?? "") + (device?.charging ? " · Charging" : "")
+                        percent: device?.percent ?? -1
                     }
                 }
             }
