@@ -20,8 +20,8 @@ options=('!strip' '!debug')
 install="$pkgname.install"
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
         "myf-linuwu-$_driverver.tar.gz::https://github.com/bymayfe/myf-linuwu/archive/refs/tags/v$_driverver.tar.gz")
-sha256sums=('SKIP'
-            'SKIP')
+sha256sums=('fce07418d24232d2e7457fc1bb3f889adb8ff9780f5c2b4a0ceb62d994c2ee87'
+            'f6637d79479ee5de1a73ecb092141bc624aa9c17d9ece787e54c4041325eb10d')
 
 build() {
   cd "$pkgname-$pkgver/DivAcerManagerMax"
