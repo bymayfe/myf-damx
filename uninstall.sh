@@ -15,7 +15,6 @@ systemctl daemon-reload
 
 rm -rf /opt/damx
 rm -f /usr/bin/damx
-rm -f /etc/modprobe.d/acer-nitro-micmute-led.conf
 if [ -n "${SUDO_USER:-}" ] && command -v kpackagetool6 >/dev/null; then
   sudo -H -u "$SUDO_USER" kpackagetool6 -t Plasma/Applet -r io.github.bymayfe.nitromodes 2>/dev/null || true
 fi

@@ -8,12 +8,13 @@ Bu belge, **[myf-damx](https://github.com/bymayfe/myf-damx)** ile orijinal **[PX
 
 ### Eklenenler
 - **NitroDial:** KDE Plasma 6 sistem tepsisi widget'ı. Tekerlekle veya kadranla mod değiştirir; pil, sıcaklık ve fan bilgisini gösterir; uykuyu engelleyebilir.
-- **Fn+F8:** Mikrofonu açıp kapatır. AN16-42'de tuşun ışığı da duruma uyar (yeniden başlatma gerekir).
+- **Fn+F8:** Mikrofonu açıp kapatır. AN16-42'de tuşun ışığı da duruma uyar (yeniden başlatma gerekir). `myf-linuwu` ile kurulur.
 
 ### Değişenler
 - **Otomatik fan:** Mod tuşu artık sabit fan yüzdesi ayarlamaz, fanları laptopun kendi eğrisine bırakır.
 - **AI Smart modu kaldırıldı:** `SmartFanWorker`, sabit fan kademeleri ve mavi klavye animasyonu da kaldırıldı. Aşağıdaki 2.5.0 notlarında anlatılan bu özellikler artık yok.
 - **Touchpad:** `toggle-touchpad.sh` kaldırıldı. Touchpad'i donanım açıp kapatır, daemon yalnızca KDE bildirimini gösterir. Doğru durum için `myf-linuwu`'nun güncel sürümü gerekir.
+- **Tuş eşlemesi:** hwdb dosyası ve kurulum adımı `myf-linuwu`'ya taşındı.
 
 ### Düzeltmeler
 - Fiş takılınca güç profilinin ECO'da kalması.

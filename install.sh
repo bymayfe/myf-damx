@@ -48,6 +48,7 @@ echo ""
 echo "🔍 Checking for required kernel driver..."
 if lsmod | grep -q "linuwu_sense" || [ -d "/sys/module/linuwu_sense" ]; then
   echo "✓ linuwu_sense kernel driver is detected and active."
+  echo "   ℹ️  Fn key mappings and the microphone LED come with myf-linuwu. Update it if they do not work."
   echo ""
 else
   echo "⚠️  Warning: 'linuwu_sense' kernel driver was not detected on your system!"
@@ -78,7 +79,7 @@ fi
 # ------------------------------------------------------------------------------
 # 1. Daemon
 # ------------------------------------------------------------------------------
-echo "📌 [Component 1/4] Background Daemon"
+echo "📌 [Component 1/3] Background Daemon"
 echo "   ℹ️  What this does:"
 echo "       • Cycles the modes with the physical key (Quiet ➔ Balanced ➔ Performance ➔ Turbo)."
 echo "       • Leaves the fans on the laptop's own automatic curve in every mode."
@@ -93,7 +94,7 @@ echo ""
 # ------------------------------------------------------------------------------
 # 2. Avalonia C# GUI
 # ------------------------------------------------------------------------------
-echo "📌 [Component 2/4] DivAcerManagerMax GUI (.NET 9 Avalonia)"
+echo "📌 [Component 2/3] DivAcerManagerMax GUI (.NET 9 Avalonia)"
 echo "   ℹ️  What this does:"
 echo "       • Modern desktop GUI with real-time temperature, fan RPM, and sensor monitoring."
 echo "       • FIXES UI desync: Physical button presses update the GUI radio buttons LIVE in real-time."
@@ -106,25 +107,9 @@ fi
 echo ""
 
 # ------------------------------------------------------------------------------
-# 3. HWDB Keymaps
+# 3. NitroDial Widget
 # ------------------------------------------------------------------------------
-echo "📌 [Component 3/4] Hardware Keyboard Keymaps (udev hwdb)"
-echo "   ℹ️  What this does:"
-echo "       • Maps Fn+F8 to microphone mute and Fn+F11 / Fn+F12 to keyboard brightness."
-echo "       • Turns on the microphone LED on the Nitro AN16-42 (after a reboot)."
-echo "       • Maps the dedicated NitroSense key (scancode 0xf5) to prog1 for instant DAMX launching."
-echo "       • Applies udev rules for Acer Nitro 16 (AN16-42 & compatible models)."
-echo ""
-INSTALL_HWDB=true
-if ! ask_user "👉 Install Acer Nitro 16 Hardware Keymaps (Fn+F8/F11/F12 & Nitro key)?" "Y"; then
-  INSTALL_HWDB=false
-fi
-echo ""
-
-# ------------------------------------------------------------------------------
-# 4. NitroDial Widget
-# ------------------------------------------------------------------------------
-echo "📌 [Component 4/4] NitroDial - KDE Plasma 6 Tray Widget"
+echo "📌 [Component 3/3] NitroDial - KDE Plasma 6 Tray Widget"
 echo "   ℹ️  What this does:"
 echo "       • Switches power modes from the system tray by scrolling or with a slider."
 echo "       • Shows battery, temperature and fan details and can block sleep."
@@ -144,7 +129,7 @@ mkdir -p "${OPT_DIR}/gui"
 
 # 1. Daemon installation
 if [ "$INSTALL_DAEMON" = true ]; then
-  echo "📦 [1/4] Installing DAMX Daemon & Keyboard Monitor..."
+  echo "📦 [1/3] Installing DAMX Daemon & Keyboard Monitor..."
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/DAMX-Daemon.py" "${OPT_DIR}/daemon/"
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/KeyboardMonitor.py" "${OPT_DIR}/daemon/"
   cp -fv "${SCRIPT_DIR}/DAMM-Daemon/PowerSourceDetection.py" "${OPT_DIR}/daemon/"
@@ -175,7 +160,7 @@ fi
 
 # 2. GUI compilation and deployment
 if [ "$INSTALL_GUI" = true ]; then
-  echo "🔨 [2/4] Building DivAcerManagerMax GUI with .NET 9..."
+  echo "🔨 [2/3] Building DivAcerManagerMax GUI with .NET 9..."
   cd "${SCRIPT_DIR}/DivAcerManagerMax"
   dotnet publish -c Release -r linux-x64 --self-contained false
   cp -rfv bin/Release/net9.0/linux-x64/publish/* "${OPT_DIR}/gui/"
@@ -184,25 +169,9 @@ if [ "$INSTALL_GUI" = true ]; then
   echo "✓ GUI deployed. Launch anytime by typing 'damx' in your terminal."
 fi
 
-# 3. HWDB Keymaps
-if [ "$INSTALL_HWDB" = true ]; then
-  echo "⌨️ [3/4] Installing HWDB keymaps..."
-  if [ -f "${SCRIPT_DIR}/configs/90-acer-nitro-an16.hwdb" ]; then
-    cp -fv "${SCRIPT_DIR}/configs/90-acer-nitro-an16.hwdb" /etc/udev/hwdb.d/
-    systemd-hwdb update || true
-    udevadm trigger /dev/input/event* 2>/dev/null || true
-    echo "✓ HWDB keymap installed. Log out and back in to use Fn+F8."
-  fi
-  # The LED setting is only known to work on this model
-  if [ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" = "Nitro AN16-42" ]; then
-    install -m 644 "${SCRIPT_DIR}/configs/acer-nitro-micmute-led.conf" /etc/modprobe.d/
-    echo "✓ Microphone LED setting installed. It takes effect after a reboot."
-  fi
-fi
-
-# 4. NitroDial widget, installed for the desktop user rather than root
+# 3. NitroDial widget, installed for the desktop user rather than root
 if [ "$INSTALL_WIDGET" = true ]; then
-  echo "🎛️ [4/4] Installing the NitroDial widget..."
+  echo "🎛️ [3/3] Installing the NitroDial widget..."
   if [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ] || ! command -v kpackagetool6 >/dev/null; then
     echo "ℹ️  Skipped: needs KDE Plasma 6 and 'sudo ./install.sh' run from your own account."
   else

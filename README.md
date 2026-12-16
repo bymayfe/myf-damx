@@ -41,7 +41,7 @@ Bu proje, Acer Nitro ve Predator laptoplar için geliştirilen modern Avalonia C
 | **🌡️ Otomatik Fan** | Fan ayarı moddan bağımsız | ✅ Mod tuşu ve NitroDial her geçişte fanları laptopun kendi otomatik eğrisine bırakır |
 | **🔌 Fiş / Pil Geçişi** | Pilde dengeli moda geçer | ✅ Pilde ECO'ya geçer, fiş takılınca `amd-pmf` ve `power-profiles-daemon`'u Acer'ın moduyla eşitler |
 | **🎛️ NitroDial (KDE Plasma 6)** | ❌ Yok | ✅ Tepsiden mod değiştirme, pil bilgisi ve uykuyu engelleme |
-| **⌨️ Fn Tuşları** | ❌ Yok | ✅ `Fn+F8` mikrofon ve ışığı, `Fn+F10` touchpad bildirimi, `Fn+F11/F12` klavye ışığı, NitroSense tuşu |
+| **⌨️ Fn Tuşları** | ❌ Yok | ✅ `Fn+F8` mikrofon ve ışığı, `Fn+F10` touchpad bildirimi, `Fn+F11/F12` klavye ışığı, NitroSense tuşu (`myf-linuwu` ile gelir) |
 | **Kurulum Kolaylığı** | Karışık script menüsü | ✅ İnteraktif, açıklamalı ve modüler `sudo ./install.sh` |
 
 ---
@@ -80,6 +80,8 @@ cd myf-damx
 chmod +x install.sh uninstall.sh
 sudo ./install.sh
 ```
+
+> Fn tuş eşlemeleri ve mikrofon ışığı `myf-linuwu` ile kurulur. Kurulum betiği sürücü yüklü değilse onu indirip kurmayı önerir. Sürücünün eski bir sürümü zaten yüklüyse `myf-linuwu`'yu ayrıca güncelleyin.
 
 ### Programı Çalıştırma:
 ```bash
