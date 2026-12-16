@@ -22,7 +22,7 @@ options=('!strip' '!debug')
 install="$pkgname.install"
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
         "myf-linuwu-$_driverver.tar.gz::https://github.com/bymayfe/myf-linuwu/archive/refs/tags/v$_driverver.tar.gz")
-sha256sums=('665840cc4c2fb1dd6fbe56263148a744eb7ab503cc449fa673cfe9e843a6a208'
+sha256sums=('d3394e1ec2ec727beb077f53ce40ef19dcaf0f6a9a7c5e07a67369394471f05b'
             'f6637d79479ee5de1a73ecb092141bc624aa9c17d9ece787e54c4041325eb10d')
 
 build() {
