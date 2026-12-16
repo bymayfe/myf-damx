@@ -1,7 +1,7 @@
 # Maintainer: bymayfe <https://github.com/bymayfe>
 
 pkgname=myf-damx
-pkgver=2.8.0
+pkgver=2.9.0
 _driverver=1.0.3
 pkgrel=1
 pkgdesc="Power modes, fans, battery and keyboard light for Acer Nitro and Predator laptops"

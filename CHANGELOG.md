@@ -4,6 +4,14 @@ Bu belge, **[myf-damx](https://github.com/bymayfe/myf-damx)** ile orijinal **[PX
 
 ---
 
+## 🚀 Sürüm 2.9.0
+
+### Eklenenler
+- **NitroDial'da cihaz pilleri:** Linux'un kendiliğinden göstermediği kablosuz oyuncu kulaklıklarının pili `headsetcontrol`, Razer mouse ve klavyelerin pili OpenRazer üzerinden listelenir. İkisi de isteğe bağlıdır. Piller 2 dakikada bir ve pencere açılınca okunur.
+- **Kurulum betiği:** `install.sh` bu araçları kurmayı önerir. OpenRazer'ı yalnızca Razer cihaz bağlıysa sorar.
+
+---
+
 ## 🚀 Sürüm 2.8.0
 
 ### Eklenenler
